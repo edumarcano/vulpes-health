@@ -42,7 +42,6 @@ test('mobile date presets describe their bounded range and reflect custom dates'
     releaseSources = resolve;
   });
   let held = false;
-  let hold = true;
   await page.route('**/api/data?*', async (route) => {
     if (
       route.request().method() !== 'GET' ||
@@ -50,12 +49,11 @@ test('mobile date presets describe their bounded range and reflect custom dates'
     )
       return route.continue();
     const response = await route.fetch();
-    if (hold) {
-      hold = false;
-      expect((await response.json()).data.timezone).toBe('America/New_York');
-      held = true;
-      await sourcesGate;
-    }
+    // Development StrictMode can replace an aborted initial query. Keep every
+    // source response behind the gate so a replacement cannot supply metadata.
+    expect((await response.json()).data.timezone).toBe('America/New_York');
+    held = true;
+    await sourcesGate;
     await route.fulfill({ response }).catch(() => undefined);
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
