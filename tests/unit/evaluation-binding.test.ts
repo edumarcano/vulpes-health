@@ -455,6 +455,9 @@ describe('catalog evaluation binding', () => {
       'luna-low',
       'luna-medium',
       'haiku-low',
+      'haiku-medium',
+      'ember-low',
+      'ember-medium',
     ]);
     expect(
       Object.values(evaluationCandidates).map((entry) => [
@@ -466,6 +469,9 @@ describe('catalog evaluation binding', () => {
       [true, false, 'low'],
       [true, false, 'medium'],
       [true, false, 'low'],
+      [true, false, 'medium'],
+      [true, false, 'low'],
+      [true, false, 'medium'],
     ]);
     expect(models.everyday.reasoning.effort).toBe('low');
     expect(getRoleAvailability('everyday', true)).toEqual({

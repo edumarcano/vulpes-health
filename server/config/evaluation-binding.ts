@@ -137,6 +137,21 @@ export function assessEvaluationBinding(
 
 export function evaluationProviderSettings(binding: EvaluationBinding) {
   assertEvaluationBinding(binding);
+  const priceProviders =
+    'evaluationProviders' in binding.config
+      ? binding.config.evaluationProviders
+      : null;
+  const privacyProviders =
+    binding.privacy?.guard.kind === 'endpoint_allowlist'
+      ? binding.privacy.guard.endpoints
+      : null;
+  const endpoints = priceProviders
+    ? priceProviders.filter(
+        (provider) => !privacyProviders || privacyProviders.includes(provider),
+      )
+    : privacyProviders;
+  if (endpoints && endpoints.length === 0)
+    throw new Error('evaluation_provider_scope_mismatch');
   return {
     zdr: true,
     data_collection: 'deny',
@@ -149,9 +164,7 @@ export function evaluationProviderSettings(binding: EvaluationBinding) {
           },
         }
       : {}),
-    ...(binding.privacy?.guard.kind === 'endpoint_allowlist'
-      ? { only: binding.privacy.guard.endpoints, allow_fallbacks: false }
-      : {}),
+    ...(endpoints ? { only: endpoints, allow_fallbacks: false } : {}),
   };
 }
 

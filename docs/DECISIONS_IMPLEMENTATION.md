@@ -2,6 +2,12 @@
 
 The [product and architecture decisions](spec/v0.1.0/DECISIONS.md) are authoritative. This log records the implementation choices that shape ongoing operation, each with its reason. Dated blow-by-blow history is in [Git](https://github.com/edumarcano/vulpes-health/blob/e57c821/docs/DECISIONS_IMPLEMENTATION.md).
 
+## Five-configuration evaluation preparation (2026-12-04)
+
+The owner selected Haiku 5.5 and Muse Ember at low/medium effort, with Luna low as the existing baseline. The explicit `--design=v3` fixture adds those five slots while preserving the v2 fixture and default command. Both designs retain the 20-scenario denominator, whole-turn authorization, separate zero-dispatch controls and at most two later-stage configurations. The new catalog entries are evaluation-only and disabled in production.
+
+Ember's price binding permits only the Meta provider and disables fallback: Meta publishes its cache-write rate; Google's corresponding rate is unspecified. The serialized provider restriction intersects any privacy endpoint allowlist and rejects an empty intersection. This bounds pricing without assuming that an omitted rate is zero. The owner confirmed strict ZDR with Safety Retention excluded for both model groups; the evidence records that provenance rather than claiming independent account inspection. See [five-configuration preparation](evidence/v0.2.0/m5-five-candidates.md). Actual compatibility, exact spending authorization, live quality, final selection and activation remain separate gates.
+
 ## v0.2.0 evaluation preparation (2026-11-17)
 
 | Decision | Reason and boundary |

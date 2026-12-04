@@ -203,11 +203,55 @@ export const evaluationCandidates = freezeEvaluationCatalog(
           'https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endpoints',
       },
     },
+    'haiku-medium': {
+      ...models.everyday,
+      modelId: 'anthropic/claude-haiku-5.5',
+      reasoning: { effort: 'medium' },
+      enabledByDefault: false,
+      evaluationOnly: true,
+      price: {
+        ...evaluationPrice,
+        id: 'openrouter-haiku-5.5-20261117-conservative',
+        sourceURL:
+          'https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endpoints',
+      },
+    },
+    'ember-low': {
+      ...models.everyday,
+      modelId: 'meta/muse-ember',
+      reasoning: { effort: 'low' },
+      enabledByDefault: false,
+      evaluationOnly: true,
+      evaluationProviders: ['meta'],
+      price: {
+        ...evaluationPrice,
+        id: 'openrouter-muse-ember-meta-20261204-conservative',
+        checkedAt: '2026-12-04T17:49:31Z',
+        sourceURL:
+          'https://openrouter.ai/api/v1/models/meta/muse-ember/endpoints',
+      },
+    },
+    'ember-medium': {
+      ...models.everyday,
+      modelId: 'meta/muse-ember',
+      reasoning: { effort: 'medium' },
+      enabledByDefault: false,
+      evaluationOnly: true,
+      evaluationProviders: ['meta'],
+      price: {
+        ...evaluationPrice,
+        id: 'openrouter-muse-ember-meta-20261204-conservative',
+        checkedAt: '2026-12-04T17:49:31Z',
+        sourceURL:
+          'https://openrouter.ai/api/v1/models/meta/muse-ember/endpoints',
+      },
+    },
   } as const satisfies Record<
     string,
     Extract<ModelConfig, { apiFamily: 'openrouter_responses' }> & {
       evaluationOnly: true;
       enabledByDefault: false;
+      evaluationProviders?: readonly string[];
     }
   >),
 );

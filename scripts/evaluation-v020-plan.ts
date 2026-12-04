@@ -13,7 +13,20 @@ import {
 
 const Money = Decimal.clone({ precision: 128, rounding: Decimal.ROUND_UP });
 const Identifier = z.string().min(1).max(200);
-const Slot = z.enum(['baseline', 'higher_effort', 'peer_1']);
+const legacySlots = ['baseline', 'higher_effort', 'peer_1'] as const;
+const fiveCandidateSlots = [
+  'baseline',
+  'peer_1',
+  'peer_1_medium',
+  'peer_2',
+  'peer_2_medium',
+] as const;
+const Slot = z.enum([
+  ...legacySlots,
+  'peer_1_medium',
+  'peer_2',
+  'peer_2_medium',
+]);
 export const EvaluationCandidateBindingSchema = z
   .strictObject({
     slotId: Slot,
@@ -80,7 +93,7 @@ const Variant = z.object({
   turns: z.array(Turn).min(1),
 });
 const Suite = z.object({
-  schemaVersion: z.literal(2),
+  schemaVersion: z.union([z.literal(2), z.literal(3)]),
   synthetic: z.literal(true),
   suiteId: Identifier,
   fixtureBindings: z.record(Identifier, z.object({ sha256: HashSchema })),
@@ -250,7 +263,7 @@ export function buildV020EvaluationPlan(input: {
   );
   if (
     canonical(suite.candidateSlots.map((slot) => slot.id)) !==
-    canonical(['baseline', 'higher_effort', 'peer_1'])
+    canonical(suite.schemaVersion === 2 ? legacySlots : fiveCandidateSlots)
   )
     throw new Error('suite_candidate_slots_mismatch');
   const candidates = suite.candidateSlots.map((slot) => ({
