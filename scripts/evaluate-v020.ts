@@ -305,6 +305,79 @@ export async function persistV020Claim(
   await durableCreate(join(directory, row.claim.claimId + '.json'), row);
   return row;
 }
+// Operator-only diagnostics supplement the durable claim. They never settle a
+// charge or change the safe application error returned by the dispatcher.
+export async function captureV020TransportOutcome(
+  directory: string,
+  row: StoredClaim,
+  send: () => Promise<Response>,
+): Promise<Response> {
+  const identity = {
+    schemaVersion: 1,
+    claimId: row.claim.claimId,
+    attemptId: row.claim.attemptId,
+    requestOrdinal: row.claim.requestOrdinal,
+    requestHash: row.claim.requestHash,
+    runId: row.runId,
+    stepId: row.stepId,
+  };
+  const file = join(directory, row.claim.claimId + '.transport.json');
+  let response: Response;
+  try {
+    response = await send();
+  } catch (error) {
+    const category =
+      error instanceof Error && error.name === 'AbortError'
+        ? 'aborted'
+        : error instanceof Error && error.name === 'TimeoutError'
+          ? 'timed_out'
+          : error instanceof TypeError
+            ? 'network_error'
+            : 'unknown_transport_error';
+    await durableCreate(file, {
+      ...identity,
+      observedAt: new Date().toISOString(),
+      outcome: 'fetch_failed',
+      category,
+    });
+    throw error;
+  }
+  const contentType = response.headers.get('content-type')?.toLowerCase();
+  const contentCategory = !contentType
+    ? 'missing'
+    : contentType.startsWith('text/event-stream')
+      ? 'event_stream'
+      : contentType.startsWith('application/json')
+        ? 'json'
+        : 'other';
+  const safeId =
+    /^(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|gen-\d+-[a-z0-9]+)$/i;
+  let providerRequestId: string | null = null;
+  let providerRequestIdHeader: string | null = null;
+  for (const name of [
+    'x-request-id',
+    'x-openrouter-request-id',
+    'x-generation-id',
+  ]) {
+    const value = response.headers.get(name);
+    if (value && value.length <= 200 && safeId.test(value)) {
+      providerRequestId = value;
+      providerRequestIdHeader = name;
+      break;
+    }
+  }
+  await durableCreate(file, {
+    ...identity,
+    observedAt: new Date().toISOString(),
+    outcome: 'response_received',
+    httpStatus: response.status,
+    contentCategory,
+    bodyPresent: response.body !== null,
+    providerRequestId,
+    providerRequestIdHeader,
+  });
+  return response;
+}
 async function reconcileClaims(
   directory: string,
   context: import('../server/auth/session.js').AuthContext,
@@ -475,7 +548,7 @@ async function evaluateAttempt(input: {
       .limit(1)
       .single();
     if (step.error || !step.data) throw new Error('request_capture_required');
-    await persistV020Claim(claimsDir, manifest, {
+    const claim = await persistV020Claim(claimsDir, manifest, {
       attemptId: attempt.attemptId,
       requestOrdinal: ++requestOrdinal,
       requestHash,
@@ -484,7 +557,9 @@ async function evaluateAttempt(input: {
       now: new Date().toISOString(),
     });
     sent.push(body);
-    return fetch(url, options);
+    return captureV020TransportOutcome(claimsDir, claim, () =>
+      fetch(url, options),
+    );
   };
   const transport = offline
     ? scripted
