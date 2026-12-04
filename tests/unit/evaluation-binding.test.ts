@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Temporal } from '@js-temporal/polyfill';
+import { z } from 'zod';
 import {
   assertEvaluationBinding,
   assertEvaluationBody,
@@ -90,6 +91,57 @@ function withEvidence(id: 'luna-low' | 'luna-medium' = 'luna-medium') {
 }
 
 describe('catalog evaluation binding', () => {
+  it.each(
+    Object.keys(evaluationCandidates) as Array<
+      keyof typeof evaluationCandidates
+    >,
+  )(
+    'matches published ProviderPreferences.max_price string types for %s',
+    (id) => {
+      // https://openrouter.ai/openapi.json, inspected 2026-12-04:
+      // components.schemas.ProviderPreferences.properties.max_price
+      // declares both prompt and completion as type:string. Prose examples
+      // still show numbers; this checks the published wire schema directly.
+      const publishedMaxPrice = z.object({
+        prompt: z.string(),
+        completion: z.string(),
+      });
+      expect(
+        publishedMaxPrice.safeParse({ prompt: 0.2, completion: 1 }).success,
+      ).toBe(false);
+      expect(
+        publishedMaxPrice.safeParse({ prompt: '0.20', completion: '1.00' })
+          .success,
+      ).toBe(true);
+      const binding = createEvaluationBinding(id);
+      const body = JSON.parse(
+        Buffer.from(serializeEveryday(request, binding)).toString(),
+      );
+      expect(publishedMaxPrice.safeParse(body.provider.max_price).success).toBe(
+        true,
+      );
+      expect(body.provider.max_price).toEqual({
+        prompt: binding.config.price.inputPerMillion,
+        completion: binding.config.price.outputPerMillion,
+      });
+      expect(() =>
+        assertEvaluationBody(binding, Buffer.from(JSON.stringify(body))),
+      ).not.toThrow();
+      const numericWireBody = {
+        ...body,
+        provider: {
+          ...body.provider,
+          max_price: { prompt: 0.2, completion: 1 },
+        },
+      };
+      expect(() =>
+        assertEvaluationBody(
+          binding,
+          Buffer.from(JSON.stringify(numericWireBody)),
+        ),
+      ).toThrow('evaluation_request_mismatch');
+    },
+  );
   it.each(['matching', 'model_mismatch', 'effort_mismatch'] as const)(
     'uses bound admission and step identity and retains settlement before %s outcome',
     async (mode) => {
@@ -557,7 +609,7 @@ describe('catalog evaluation binding', () => {
         zdr: true,
         data_collection: 'deny',
         require_parameters: true,
-        max_price: { prompt: 0.2, completion: 1 },
+        max_price: { prompt: '0.20', completion: '1.00' },
       });
       expect(() => assertEvaluationBody(binding, bytes)).not.toThrow();
       for (const changed of [

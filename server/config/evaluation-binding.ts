@@ -159,8 +159,8 @@ export function evaluationProviderSettings(binding: EvaluationBinding) {
     ...(binding.config.price.status === 'verified'
       ? {
           max_price: {
-            prompt: Number(binding.config.price.inputPerMillion),
-            completion: Number(binding.config.price.outputPerMillion),
+            prompt: binding.config.price.inputPerMillion,
+            completion: binding.config.price.outputPerMillion,
           },
         }
       : {}),

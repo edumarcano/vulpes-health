@@ -21,3 +21,11 @@ All 33 affected diagnostic, CLI, binding and verification-transport tests passed
 An actual local CLI artifact proof invoked the recorder with a synthetic HTTP 503 response and inspected its written JSON. It retained status/category, left the response unconsumed and the original claim unchanged, and excluded a secret canary. It made no network or inference request. Specification validation passed 629 checks.
 
 Further paid work requires reconciliation of the original provider outcome and a correctly bound authorized scope. Human answer review, final model selection, technical activation evidence, manufacturer references, physical-device acceptance and hosted release operations remain separate gates. Private claim IDs, encryption material, synthetic prompts and complete logs stay ignored locally.
+
+## Price-filter wire contract
+
+The captured request failed a local structural check against the current [OpenRouter OpenAPI document](https://openrouter.ai/openapi.json): `ProviderPreferences.max_price.prompt` and `.completion` require strings, while the evaluation serializer emitted numbers. The [routing prose](https://openrouter.ai/docs/guides/routing/provider-selection#max-price) still shows numeric examples. This published-contract discrepancy identifies a compatibility defect, but does not establish the original HTTP status or charge.
+
+The evaluation serializer now preserves the verified catalog decimal strings directly. All prices, reservations, model/effort settings, endpoint restrictions and accounting rules remain unchanged. Regression tests first failed for all six catalog bindings, then passed after the repair; numeric tampering is rejected. The complete 9,449-byte captured request passed the same structural check when only its two price fields were replaced using the actual repaired serializer. No generation request was sent by that check. The installed validator supports a structural compatibility check, not complete OpenAPI 3.1 conformance certification.
+
+After the wire repair, all 36 affected tests and the complete 824-test thread-pool suite passed, along with full TypeScript, ESLint/Prettier, diff checks and 629 specification checks. The owner confirmed the account has credits. No additional generation request was made and no uncertain reservation was released.
