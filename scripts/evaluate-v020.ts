@@ -47,10 +47,17 @@ import {
 } from '../server/ai/tools.js';
 import { reserveMaximum } from '../server/ai/ledger/pricing.js';
 
-const slotCandidates = {
+const legacySlotCandidates = {
   baseline: 'luna-low',
   higher_effort: 'luna-medium',
   peer_1: 'haiku-low',
+} as const;
+const fiveSlotCandidates = {
+  baseline: 'luna-low',
+  peer_1: 'haiku-low',
+  peer_1_medium: 'haiku-medium',
+  peer_2: 'ember-low',
+  peer_2_medium: 'ember-medium',
 } as const;
 const fixturesRoot = join(projectRoot, 'docs/spec/v0.2.0/fixtures');
 type Evidence = Partial<
@@ -156,9 +163,15 @@ async function sourceHash() {
     hashes[file] = evaluationSHA256(await readFile(join(projectRoot, file)));
   return evaluationCanonicalHash(hashes);
 }
-export async function makeV020Plan(batchId: string, evidence: Evidence = {}) {
+export async function makeV020Plan(
+  batchId: string,
+  evidence: Evidence = {},
+  design: 'v2' | 'v3' = 'v2',
+) {
+  const slotCandidates =
+    design === 'v3' ? fiveSlotCandidates : legacySlotCandidates;
   const suiteBytes = await readFile(
-    join(fixturesRoot, 'evaluation-plan-v2.json'),
+    join(fixturesRoot, `evaluation-plan-${design}.json`),
   );
   const suite = JSON.parse(suiteBytes.toString()) as {
     fixtureBindings: Record<string, unknown>;
@@ -764,6 +777,7 @@ export async function evaluateV020(args: string[]) {
       assemble: { type: 'boolean' },
       resume: { type: 'boolean' },
       'batch-id': { type: 'string', default: 'v020-preparation' },
+      design: { type: 'string', default: 'v2' },
       evidence: { type: 'string' },
       approval: { type: 'string' },
       attempt: { type: 'string' },
@@ -798,10 +812,16 @@ export async function evaluateV020(args: string[]) {
     throw new Error('explicit_approval_and_attempt_required');
   if (mode === 'control' && !values.attempt)
     throw new Error('attempt_required');
+  if (values.design !== 'v2' && values.design !== 'v3')
+    throw new Error('unknown_evaluation_design');
   const evidence = values.evidence
     ? ((await json(values.evidence)) as Evidence)
     : {};
-  const { plan, bindings } = await makeV020Plan(values['batch-id']!, evidence);
+  const { plan, bindings } = await makeV020Plan(
+    values['batch-id']!,
+    evidence,
+    values.design,
+  );
   const root = join(projectRoot, '.scratch/evaluations/v0.2.0', plan.batchId);
   const summary = {
     plan,
@@ -893,7 +913,9 @@ export async function evaluateV020(args: string[]) {
   );
   if (!attempt || attempt.status !== 'not_run')
     throw new Error('unknown_or_blocked_attempt');
-  const binding = bindings[slotCandidates[attempt.slotId]];
+  if (!attempt.candidateId || !Object.hasOwn(bindings, attempt.candidateId))
+    throw new Error('unbound_candidate');
+  const binding = bindings[attempt.candidateId as EvaluationCandidateId];
   let manifest: V020BatchManifest | undefined;
   if (mode === 'live-approved-batch') {
     try {
