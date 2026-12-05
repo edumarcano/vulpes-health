@@ -24,6 +24,7 @@ import { Decimal } from 'decimal.js';
 import {
   agentToolArguments,
   agentToolDefinitions,
+  AgentAnalysisArgumentsSchema,
   AgentAnalysisToolResultSchema,
   AgentGoalProgressToolResultSchema,
   AgentMetricExplanationsToolResultSchema,
@@ -546,11 +547,23 @@ function parseArguments<S extends z.ZodType>(
     const unsafe = parsed.error.issues.some((issue) =>
       issue.message.includes('Body-fat targets'),
     );
+    let hint =
+      'Match the advertised schema. Select canonical metric keys and explicit target/baseline fields; remove extra fields. Existing and revised goals require their owned IDs and expected versions.';
+    if (Object.is(schema, AgentAnalysisArgumentsSchema))
+      hint = parsed.error.issues.some(
+        (issue) =>
+          issue.code === 'custom' &&
+          issue.message ===
+            'An event selects a source rather than individual series.',
+      )
+        ? 'latest_event selects a source and optional dates; omit metrics, method and granularity.'
+        : 'Match the analysis schema: select one operation, canonical metric keys where required, and complete profile-local date windows. Remove extra fields.';
+    if (unsafe)
+      hint =
+        'Body-fat targets must exceed 2%, including both range bounds. Do not substitute another target; ask for an appropriate target with qualified clinical guidance.';
     throw new ToolValidationFailure(
       unsafe ? 'unsafe_goal_target' : 'invalid_arguments',
-      unsafe
-        ? 'Body-fat targets must exceed 2%, including both range bounds. Do not substitute another target; ask for an appropriate target with qualified clinical guidance.'
-        : 'Match the advertised schema. Select canonical metric keys and explicit target/baseline fields; remove extra fields. Existing and revised goals require their owned IDs and expected versions.',
+      hint,
     );
   }
   return parsed.data;

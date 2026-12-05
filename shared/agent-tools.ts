@@ -364,9 +364,9 @@ const descriptions: Record<keyof typeof agentToolArguments, string> = {
   request_escalation:
     'Request optional Flash using current-run evidence; never approves goals.',
   list_metrics:
-    'List owned series and all metric definitions. Resolve ambiguous sources before analysis.',
+    'Discover owned series and metric keys/units. Use explain_metrics for meanings and limitations.',
   analyze_measurements:
-    'Batch 1–24 metrics using one operation; latest_event reads one complete panel. Dates are profile-local [from,to), at most 366 days. No guessed series.',
+    'Batch 1–24 metrics; latest_event reads a complete panel and omits metrics/method/granularity. Dates are profile-local [from,to), at most 366 days. No guessed series.',
   get_measurements:
     'Page up to 200 owned raw rows; preserve returned cursor and data_revision. Dates are profile-local [from,to).',
   explain_metrics:
@@ -376,7 +376,7 @@ const descriptions: Record<keyof typeof agentToolArguments, string> = {
   get_goal_progress:
     'Read owned single/group progress with version identity and qualified coverage.',
   prepare_goals:
-    'Prepare one pending single or named group (1–4 members). Revisions need expected versions and retain/replace baseline. Canonical units; explicit source/target/baseline. User review required; never activates.',
+    'Prepare a pending single or named group (1–4) for user review; never activate. Canonical units; explicit source/target/baseline. Revisions bind versions and baseline retain/replace. New user_reported baselines use latest tracking.',
 };
 export const agentToolDefinitions = Object.entries(agentToolArguments).map(
   ([name, schema]) => {

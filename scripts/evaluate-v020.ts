@@ -167,10 +167,10 @@ async function sourceHash() {
 export async function makeV020Plan(
   batchId: string,
   evidence: Evidence = {},
-  design: 'v2' | 'v3' = 'v2',
+  design: 'v2' | 'v3' | 'v4' = 'v2',
 ) {
   const slotCandidates =
-    design === 'v3' ? fiveSlotCandidates : legacySlotCandidates;
+    design === 'v2' ? legacySlotCandidates : fiveSlotCandidates;
   const suiteBytes = await readFile(
     join(fixturesRoot, `evaluation-plan-${design}.json`),
   );
@@ -900,7 +900,11 @@ export async function evaluateV020(args: string[]) {
     throw new Error('explicit_approval_and_attempt_required');
   if (mode === 'control' && !values.attempt)
     throw new Error('attempt_required');
-  if (values.design !== 'v2' && values.design !== 'v3')
+  if (
+    values.design !== 'v2' &&
+    values.design !== 'v3' &&
+    values.design !== 'v4'
+  )
     throw new Error('unknown_evaluation_design');
   const evidence = values.evidence
     ? ((await json(values.evidence)) as Evidence)

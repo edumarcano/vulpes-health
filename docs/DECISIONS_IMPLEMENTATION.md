@@ -1,5 +1,11 @@
 # Implementation decisions
 
+## Evaluation questions and advertised tool semantics (2026-12-05)
+
+The renewed initial comparison's original failures remain immutable. New suite v4 makes four previously implicit requirements explicit without changing numerical oracles, case membership, repetitions, held-out cases or critical gates. It is opt-in; earlier approval hashes cannot authorize it.
+
+Template v14 describes inventory as discovery and directs meanings/limitations to `explain_metrics`. It advertises `latest_event`'s existing argument restrictions, reports a safe operation-specific validation hint and explains existing latest-value tracking for new reported-baseline goals. The missing-goal-proposal oracle remains a failure with a specific diagnostic. No model, reasoning effort, input ceiling, price, route or activation authority changes. See the [renewed comparison](evidence/v0.2.0/m5-renewed-initial-comparison.md).
+
 ## Evaluation context and failed-answer accounting (2026-12-05)
 
 | Decision | Reason and boundary |

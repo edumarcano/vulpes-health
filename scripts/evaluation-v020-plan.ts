@@ -93,7 +93,7 @@ const Variant = z.object({
   turns: z.array(Turn).min(1),
 });
 const Suite = z.object({
-  schemaVersion: z.union([z.literal(2), z.literal(3)]),
+  schemaVersion: z.union([z.literal(2), z.literal(3), z.literal(4)]),
   synthetic: z.literal(true),
   suiteId: Identifier,
   fixtureBindings: z.record(Identifier, z.object({ sha256: HashSchema })),

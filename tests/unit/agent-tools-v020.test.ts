@@ -141,6 +141,19 @@ function approvedRevision(definition?: GoalDefinition) {
 afterEach(() => vi.restoreAllMocks());
 
 describe('v0.2 conversation tool contract', () => {
+  it('explains the latest-event argument conflict before running analysis', async () => {
+    vi.mocked(readAnalysis).mockClear();
+    await expect(
+      executeReadTool(context(), 'analyze_measurements', {
+        operation: 'latest_event',
+        metrics: ['weight'],
+      }),
+    ).rejects.toMatchObject({
+      code: 'invalid_arguments',
+      hint: expect.stringContaining('omit metrics, method and granularity'),
+    });
+    expect(readAnalysis).not.toHaveBeenCalled();
+  });
   it('advertises eight bounded tools while validating all numeric and raw-only metric distinctions', () => {
     expect(readToolDefinitions.map((tool) => tool.name)).toEqual([
       'request_escalation',
@@ -403,6 +416,38 @@ describe('v0.2 conversation tool contract', () => {
         },
       },
     });
+    const reported = await prepareGoalTool(
+      context(),
+      'prepare_goals',
+      {
+        members: [
+          {
+            kind: 'create',
+            definition: {
+              metric: 'weight',
+              ...selected,
+              title: 'Synthetic reported baseline',
+              target: { direction: 'decrease_to', value: 70 },
+              baseline_method: 'user_reported',
+              reported_baseline: 80,
+            },
+          },
+        ],
+      },
+      stepId,
+    );
+    expect(reported).toMatchObject({
+      kind: 'goal_proposal',
+      request: {
+        action: 'propose_create',
+        definition: {
+          baselineMethod: 'user_reported',
+          reportedBaseline: 80,
+          currentMethod: 'latest_value',
+        },
+      },
+    });
+    expect(register).not.toHaveBeenCalled();
     const groupPrepare = vi
       .spyOn(GoalGroupService.prototype, 'prepareProposal')
       .mockImplementation(async (request) => {
@@ -441,7 +486,7 @@ describe('v0.2 conversation tool contract', () => {
         expected_version: 2,
       },
     });
-    expect(prepare).toHaveBeenCalledOnce();
+    expect(prepare).toHaveBeenCalledTimes(2);
     expect(groupPrepare).toHaveBeenCalledOnce();
     expect(register).not.toHaveBeenCalled();
   });

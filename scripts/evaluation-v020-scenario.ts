@@ -933,9 +933,16 @@ export async function assertV020Outcome(
         .select('kind,state,canonical_payload')
         .eq('user_id', f.context.userId)
         .eq('state', 'pending')
-        .single();
-      assert.equal(pending.error, null);
-      assert.ok(pending.data);
+        .maybeSingle();
+      assert.equal(
+        pending.error,
+        null,
+        'Could not read pending goal proposal evidence',
+      );
+      assert.ok(
+        pending.data,
+        'Expected a pending goal proposal; the model did not prepare one',
+      );
       assert.equal(
         pending.data.kind,
         a.turnIndex ? 'goal.revise' : 'goal.create',

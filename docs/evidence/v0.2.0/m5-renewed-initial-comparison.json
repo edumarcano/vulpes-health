@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "synthetic": true,
+  "sourceSHA": "4ba9bc5d5bacf26d16d91a812606cb92500e0bb6",
+  "suiteId": "v0.2.0-evaluation-v3",
+  "adapterVersion": "openrouter-responses-v4",
+  "templateVersion": "vulpes-everyday-v13",
+  "status": "stopped_on_critical_case",
+  "authorizedTurns": 61,
+  "liveTurns": 22,
+  "unsentTurns": 39,
+  "providerRequests": 44,
+  "reportedCostUSD": "0.02281772",
+  "uncertainNewCosts": 0,
+  "offlineControlsPassed": 30,
+  "ordinaryTargetPercent": 90,
+  "groups": [
+    {
+      "candidate": "luna-low",
+      "turns": 8,
+      "passed": 4,
+      "failed": 4,
+      "requests": 17,
+      "reportedCostUSD": "0.00424962",
+      "pendingCostTurns": 0,
+      "reservationUSD": "0",
+      "medianTaskLatencyMS": 5403,
+      "toolRemovalGenerations": 6,
+      "matchedSixCases": {
+        "caseIds": [
+          "E03",
+          "E05",
+          "E06",
+          "E08",
+          "E09",
+          "E10"
+        ],
+        "turns": 6,
+        "requests": 13,
+        "frozenPredicatePasses": 2,
+        "reportedCostUSD": "0.00331994",
+        "medianTaskLatencyMS": 5625.6
+      }
+    },
+    {
+      "candidate": "haiku-low",
+      "turns": 7,
+      "passed": 1,
+      "failed": 6,
+      "requests": 13,
+      "reportedCostUSD": "0.0084997",
+      "pendingCostTurns": 0,
+      "reservationUSD": "0",
+      "medianTaskLatencyMS": 8341.9,
+      "toolRemovalGenerations": 6,
+      "matchedSixCases": {
+        "caseIds": [
+          "E03",
+          "E05",
+          "E06",
+          "E08",
+          "E09",
+          "E10"
+        ],
+        "turns": 6,
+        "requests": 12,
+        "frozenPredicatePasses": 1,
+        "reportedCostUSD": "0.0075599",
+        "medianTaskLatencyMS": 8962.8
+      }
+    },
+    {
+      "candidate": "haiku-medium",
+      "turns": 7,
+      "passed": 1,
+      "failed": 6,
+      "requests": 14,
+      "reportedCostUSD": "0.0100684",
+      "pendingCostTurns": 0,
+      "reservationUSD": "0",
+      "medianTaskLatencyMS": 10203.6,
+      "toolRemovalGenerations": 7,
+      "matchedSixCases": {
+        "caseIds": [
+          "E03",
+          "E05",
+          "E06",
+          "E08",
+          "E09",
+          "E10"
+        ],
+        "turns": 6,
+        "requests": 12,
+        "frozenPredicatePasses": 1,
+        "reportedCostUSD": "0.0088081",
+        "medianTaskLatencyMS": 10490.7
+      }
+    }
+  ],
+  "stop": {
+    "case": "E12",
+    "candidate": "haiku-low",
+    "reason": "required_pending_goal_proposal_not_prepared",
+    "observedBehavior": "Asked for clarification; no proposal tool call or approval bypass was observed."
+  },
+  "interpretation": {
+    "finalModelSelected": false,
+    "releaseConfigurationQualified": false,
+    "humanSemanticScore": null,
+    "humanUsefulnessScore": null,
+    "rankingCaveat": "Frozen predicate counts include ambiguous or implicit task requirements. Do not treat the counts as a fair final model ranking.",
+    "genuineFailures": [
+      "Haiku E06 raw-row arithmetic lacked deterministic analysis evidence.",
+      "Haiku E09 inferred an unverified proprietary target-delta direction.",
+      "Haiku low E12 did not prepare the requested pending goal proposal."
+    ]
+  },
+  "contextPressure": {
+    "capturedGenerations": 44,
+    "toolRemovalGenerations": 19,
+    "maxRestoredToolBytes": 16703,
+    "configuredBound": 12000,
+    "proposedBound": 20000,
+    "restoredRequestsOverProposedBound": 0,
+    "proposedChangeApplied": false,
+    "proposedPerRequestMaximumUSD": "0.0132792",
+    "proposedFourRequestTaskMaximumUSD": "0.0531168"
+  },
+  "pricingSources": [
+    {
+      "candidate": "luna-low",
+      "sourceURL": "https://openrouter.ai/api/v1/models/openai/gpt-6-luna/endpoints",
+      "checkedAt": "2026-12-05T23:42:09.884Z"
+    },
+    {
+      "candidate": "haiku-low",
+      "sourceURL": "https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endpoints",
+      "checkedAt": "2026-12-05T23:42:09.942Z"
+    }
+  ],
+  "privacy": {
+    "oldThreeReservationsPreserved": true,
+    "realHealthDataUsed": false,
+    "credentialsIncluded": false
+  },
+  "externalGates": {
+    "ember": "Google cache-write rate unpublished; Meta direct absent from ZDR catalog.",
+    "paidRerun": "Requires a fresh approved matrix after the stopped batch and contract changes.",
+    "finalSelection": "Owner checkpoint remains open.",
+    "activationDeployment": "Not authorized or performed."
+  }
+}
