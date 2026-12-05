@@ -105,7 +105,6 @@ export function serializeEveryday(
       max_output_tokens: config.maxOutputTokens,
       provider: binding ? evaluationProviderSettings(binding) : { zdr: true },
       plugins: [],
-      parallel_tool_calls: false,
     }),
   );
 }

@@ -194,7 +194,6 @@ export function assertEvaluationBody(
           'max_output_tokens',
           'provider',
           'plugins',
-          'parallel_tool_calls',
         ].includes(key),
     ) ||
     body.model !== binding.config.modelId ||
@@ -205,7 +204,6 @@ export function assertEvaluationBody(
       JSON.stringify(evaluationProviderSettings(binding)) ||
     body.stream !== true ||
     body.store !== false ||
-    body.parallel_tool_calls !== false ||
     JSON.stringify(body.plugins) !== '[]'
   )
     throw new Error('evaluation_request_mismatch');
