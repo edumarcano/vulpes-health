@@ -127,6 +127,7 @@ async function configuredSmoke() {
     typeof import('../../server/config/models.js')
   >('../../server/config/models.js');
   vi.doMock('../../server/config/models.js', () => ({
+    ...actual,
     models: {
       ...actual.models,
       everyday: { ...actual.models.everyday, ...config },

@@ -183,6 +183,7 @@ export const evaluationCandidates = freezeEvaluationCatalog(
       price: evaluationPrice,
       enabledByDefault: false,
       evaluationOnly: true,
+      evaluationProviders: ['azure'],
     },
     'luna-medium': {
       ...models.everyday,
@@ -190,12 +191,14 @@ export const evaluationCandidates = freezeEvaluationCatalog(
       reasoning: { effort: 'medium' },
       enabledByDefault: false,
       evaluationOnly: true,
+      evaluationProviders: ['azure'],
     },
     'haiku-low': {
       ...models.everyday,
       modelId: 'anthropic/claude-haiku-5.5',
       enabledByDefault: false,
       evaluationOnly: true,
+      evaluationProviders: ['google-vertex/global', 'amazon-bedrock'],
       price: {
         ...evaluationPrice,
         id: 'openrouter-haiku-5.5-20261117-conservative',
@@ -209,6 +212,7 @@ export const evaluationCandidates = freezeEvaluationCatalog(
       reasoning: { effort: 'medium' },
       enabledByDefault: false,
       evaluationOnly: true,
+      evaluationProviders: ['google-vertex/global', 'amazon-bedrock'],
       price: {
         ...evaluationPrice,
         id: 'openrouter-haiku-5.5-20261117-conservative',
@@ -222,14 +226,10 @@ export const evaluationCandidates = freezeEvaluationCatalog(
       reasoning: { effort: 'low' },
       enabledByDefault: false,
       evaluationOnly: true,
-      evaluationProviders: ['meta'],
-      price: {
-        ...evaluationPrice,
-        id: 'openrouter-muse-ember-meta-20261204-conservative',
-        checkedAt: '2026-12-04T17:49:31Z',
-        sourceURL:
-          'https://openrouter.ai/api/v1/models/meta/muse-ember/endpoints',
-      },
+      evaluationProviders: ['google-vertex/global'],
+      // The accepted Google route omits cache-write billing. Meta-direct's
+      // verified rate cannot establish a bound for this different provider.
+      price,
     },
     'ember-medium': {
       ...models.everyday,
@@ -237,14 +237,8 @@ export const evaluationCandidates = freezeEvaluationCatalog(
       reasoning: { effort: 'medium' },
       enabledByDefault: false,
       evaluationOnly: true,
-      evaluationProviders: ['meta'],
-      price: {
-        ...evaluationPrice,
-        id: 'openrouter-muse-ember-meta-20261204-conservative',
-        checkedAt: '2026-12-04T17:49:31Z',
-        sourceURL:
-          'https://openrouter.ai/api/v1/models/meta/muse-ember/endpoints',
-      },
+      evaluationProviders: ['google-vertex/global'],
+      price,
     },
   } as const satisfies Record<
     string,
@@ -256,6 +250,20 @@ export const evaluationCandidates = freezeEvaluationCatalog(
   >),
 );
 export type EvaluationCandidateId = keyof typeof evaluationCandidates;
+// Owner-approved evaluation scope only; production consent and selection remain separate.
+export const evaluationGoogleRetentionScope = freezeEvaluationCatalog({
+  endpoint: 'google-vertex/global',
+  candidates: [
+    'luna-low',
+    'haiku-low',
+    'haiku-medium',
+    'ember-low',
+    'ember-medium',
+  ],
+} as const satisfies {
+  endpoint: string;
+  candidates: readonly EvaluationCandidateId[];
+});
 
 export const RoleAvailabilitySchema = z.discriminatedUnion('state', [
   z.strictObject({

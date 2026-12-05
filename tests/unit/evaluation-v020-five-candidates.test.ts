@@ -69,7 +69,9 @@ it('expands the explicit five-configuration design while preserving the legacy d
 
 it('keeps whole-turn authorization and the two-configuration later-stage limit in v3', async () => {
   const { plan } = await makeV020Plan('synthetic-five-admission', {}, 'v3');
-  const all = plan.attempts.filter((a) => a.status === 'not_run');
+  const all = plan.attempts.filter(
+    (a) => a.status === 'not_run' && a.taskMaximumUSD !== null,
+  );
   const approval = (ids: string[]): EvaluationApproval => ({
     approvalId: 'synthetic-only',
     operator: 'synthetic',
@@ -86,12 +88,14 @@ it('keeps whole-turn authorization and the two-configuration later-stage limit i
   });
   const chosen = all.filter(
     (a) =>
-      a.stage === 'initial' || a.slotId === 'peer_1' || a.slotId === 'peer_2',
+      a.stage === 'initial' ||
+      a.slotId === 'peer_1' ||
+      a.slotId === 'peer_1_medium',
   );
   expect(
     createV020BatchManifest(plan, approval(chosen.map((a) => a.attemptId)))
       .authorizedRequestCount,
-  ).toBe(624);
+  ).toBe(448);
   expect(() =>
     createV020BatchManifest(plan, approval(all.map((a) => a.attemptId))),
   ).toThrow('shortlist_candidate_limit');
@@ -106,6 +110,14 @@ it('keeps whole-turn authorization and the two-configuration later-stage limit i
       ),
     ),
   ).toThrow('incomplete_scenario_turn_authorization');
+  const unpriced = plan.attempts.filter(
+    (a) =>
+      a.status === 'not_run' && a.stage === 'initial' && a.slotId === 'peer_2',
+  );
+  expect(unpriced.length).toBeGreaterThan(0);
+  expect(() =>
+    createV020BatchManifest(plan, approval(unpriced.map((a) => a.attemptId))),
+  ).toThrow('unbound_or_unpriced_candidate');
 });
 
 it.each(['haiku-low', 'haiku-medium', 'ember-low', 'ember-medium'] as const)(
@@ -131,7 +143,7 @@ it.each(['haiku-low', 'haiku-medium', 'ember-low', 'ember-medium'] as const)(
     expect(() => assertEvaluationBody(binding, bytes)).not.toThrow();
     if (id.startsWith('ember'))
       expect(body.provider).toMatchObject({
-        only: ['meta'],
+        only: ['google-vertex/global'],
         allow_fallbacks: false,
       });
     body.reasoning.effort =
@@ -142,7 +154,7 @@ it.each(['haiku-low', 'haiku-medium', 'ember-low', 'ember-medium'] as const)(
   },
 );
 
-it('intersects Ember privacy and priced endpoints without widening either scope', () => {
+it('intersects Ember privacy and catalog endpoints without widening either scope', () => {
   const base = createEvaluationBinding('ember-low');
   const withEndpoint = (endpoint: string) =>
     createEvaluationBinding('ember-low', {
@@ -159,13 +171,15 @@ it('intersects Ember privacy and priced endpoints without widening either scope'
         guard: { kind: 'endpoint_allowlist', endpoints: [endpoint] },
       },
     });
-  expect(evaluationProviderSettings(withEndpoint('meta'))).toMatchObject({
-    only: ['meta'],
+  expect(
+    evaluationProviderSettings(withEndpoint('google-vertex/global')),
+  ).toMatchObject({
+    only: ['google-vertex/global'],
     allow_fallbacks: false,
   });
-  expect(() =>
-    evaluationProviderSettings(withEndpoint('google-vertex/global')),
-  ).toThrow('evaluation_provider_scope_mismatch');
+  expect(() => evaluationProviderSettings(withEndpoint('meta'))).toThrow(
+    'evaluation_provider_scope_mismatch',
+  );
   const bytes = serializeEveryday(
     {
       turns: [{ type: 'message', role: 'user', text: 'Synthetic.' }],
@@ -175,7 +189,7 @@ it('intersects Ember privacy and priced endpoints without widening either scope'
     base,
   );
   const body = JSON.parse(Buffer.from(bytes).toString());
-  body.provider.only = ['google-vertex/global'];
+  body.provider.only = ['meta'];
   expect(() =>
     assertEvaluationBody(base, Buffer.from(JSON.stringify(body))),
   ).toThrow('evaluation_request_mismatch');
