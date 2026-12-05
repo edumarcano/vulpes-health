@@ -46,6 +46,7 @@ import {
   readToolDefinitions,
 } from '../server/ai/tools.js';
 import { reserveMaximum } from '../server/ai/ledger/pricing.js';
+import { readV020Rejection } from './evaluation-v020-rejection.js';
 
 const legacySlotCandidates = {
   baseline: 'luna-low',
@@ -376,6 +377,18 @@ export async function captureV020TransportOutcome(
     providerRequestId,
     providerRequestIdHeader,
   });
+  if (!response.ok && contentCategory === 'json') {
+    const detail = await readV020Rejection(response);
+    await durableCreate(
+      join(directory, row.claim.claimId + '.rejection.json'),
+      {
+        ...identity,
+        observedAt: new Date().toISOString(),
+        httpStatus: response.status,
+        detail,
+      },
+    );
+  }
   return response;
 }
 async function reconcileClaims(
