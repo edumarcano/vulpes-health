@@ -247,20 +247,21 @@ export function createDispatcher(
         streamState = 'failed';
         if (!checkpointFailed && length > committedLength)
           await checkpoint().catch(() => undefined);
-        await ledger
-          .settle(
-            step,
-            null,
-            cancellationSignal.aborted ? 'cancelled' : 'failed',
-          )
-          .catch(() => undefined);
-        if (finalization === 'dispatcher')
+        if (finalization === 'dispatcher') {
+          await ledger
+            .settle(
+              step,
+              null,
+              cancellationSignal.aborted ? 'cancelled' : 'failed',
+            )
+            .catch(() => undefined);
           await ledger
             .finish(
               step.lease,
               cancellationSignal.aborted ? 'cancelled' : 'failed',
             )
             .catch(() => undefined);
+        }
         throw new HttpFailure(
           503,
           'execution_interrupted',
@@ -278,9 +279,12 @@ export function createDispatcher(
           const status = cancellationSignal.aborted
             ? 'cancelled'
             : consumerExitStatus;
-          await ledger.settle(step, null, status).catch(() => undefined);
-          if (finalization === 'dispatcher')
+          // The agent may already have parsed trustworthy terminal usage.
+          // Let its failure path settle once rather than record unknown spend first.
+          if (finalization === 'dispatcher') {
+            await ledger.settle(step, null, status).catch(() => undefined);
             await ledger.finish(step.lease, status).catch(() => undefined);
+          }
         }
       }
     },

@@ -46,6 +46,42 @@ async function run(frames: unknown[], input = request) {
   return { bodies, events };
 }
 describe('Vertex wire boundary', () => {
+  it('reports the exact dispatched byte length including UTF-8 and tool schemas', async () => {
+    const input: GenerationRequest = {
+      ...request,
+      turns: [
+        ...request.turns,
+        { type: 'message', role: 'user', text: 'Synthetic 🦊 "quoted"' },
+      ],
+      tools: [
+        {
+          name: 'synthetic_read',
+          description: 'Read synthetic data.',
+          parameters: { type: 'object' },
+        },
+      ],
+    };
+    const result = await run(
+      [
+        {
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ text: 'Synthetic answer.' }],
+              },
+              finishReason: 'STOP',
+            },
+          ],
+          usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 2 },
+        },
+      ],
+      input,
+    );
+    expect(result.bodies).toHaveLength(1);
+    const adapter = new VertexGenerationAdapter('intermediate', endpoint);
+    expect(adapter.requestByteLength(input)).toBe(result.bodies[0]!.byteLength);
+  });
   it('rejects live issuance before credential discovery or network access', async () => {
     const context = null as unknown as AuthContext;
     const batch = '11111111-1111-4111-8111-111111111111';

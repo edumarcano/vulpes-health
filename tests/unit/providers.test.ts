@@ -7,8 +7,11 @@ import {
 } from '../../server/ai/contracts.js';
 import type {
   GenerationAdapter,
+  GenerationEvent,
   GenerationFamily,
 } from '../../server/ai/contracts.js';
+import { OpenRouterResponsesAdapter } from '../../server/ai/providers/openrouter.js';
+import { responseFrame } from '../fixtures/chat.js';
 import {
   getRoleAvailability,
   ModelConfigSchema,
@@ -30,6 +33,95 @@ import {
 } from '../helpers/synthetic-providers.js';
 import { encodeStreamEvent, StreamDecoder } from '../../shared/stream.js';
 import { id } from '../fixtures/contracts.js';
+
+describe('terminal usage on rejected Responses output', () => {
+  const usage = {
+    input_tokens: 2029,
+    output_tokens: 295,
+    output_tokens_details: { reasoning_tokens: 293 },
+    cost: '0.0003504',
+  };
+  async function rejectedOutput(bytes: Buffer) {
+    const events: GenerationEvent[] = [];
+    const send = vi.fn(async function* () {
+      yield bytes;
+    });
+    let error: unknown;
+    try {
+      for await (const event of new OpenRouterResponsesAdapter().generate(
+        syntheticRequest,
+        { signal: new AbortController().signal, dispatch: { send } },
+      ))
+        events.push(event);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(send).toHaveBeenCalledTimes(1);
+    return { events, error };
+  }
+
+  it.each(['response.completed', 'response.incomplete'])(
+    'retains trusted cost from %s without accepting a reasoning-only answer',
+    async (type) => {
+      const { events, error } = await rejectedOutput(
+        responseFrame([{ type: 'reasoning', summary: [] }], usage, type),
+      );
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toBe('incomplete_provider_output');
+      expect(events).toEqual([
+        {
+          type: 'usage',
+          usage: normalizeUsage({
+            inputTokens: 2029,
+            outputTokens: 295,
+            reasoningTokens: 293,
+            reasoningIsOutputSubset: true,
+            reportedCostUSD: '0.0003504',
+            rawUsage: usage,
+          }),
+        },
+      ]);
+    },
+  );
+
+  it('retains cost while rejecting malformed terminal tool arguments', async () => {
+    const { events, error } = await rejectedOutput(
+      responseFrame(
+        [
+          {
+            type: 'function_call',
+            id: 'synthetic-item',
+            call_id: 'synthetic-call',
+            name: 'list_metrics',
+            arguments: '{',
+          },
+        ],
+        usage,
+      ),
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: 'usage',
+      usage: { reportedCostUSD: '0.0003504' },
+    });
+  });
+
+  it.each([
+    { status: 'incomplete', usage },
+    { status: 'completed', usage: { ...usage, output_tokens: -1 } },
+  ])(
+    'does not trust inconsistent terminal state or invalid usage (%#)',
+    async (response) => {
+      const bytes = Buffer.from(
+        `data: ${JSON.stringify({ type: 'response.completed', response: { ...response, output: [{ type: 'reasoning' }] } })}\n\n`,
+      );
+      const { events, error } = await rejectedOutput(bytes);
+      expect(error).toBeInstanceOf(Error);
+      expect(events).toEqual([]);
+    },
+  );
+});
 
 describe('typed catalog and honest role availability', () => {
   it('preserves all four approved model identities and application ceilings', () => {

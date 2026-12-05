@@ -18,6 +18,9 @@ import {
   type RequestTransport,
 } from '../../server/ai/ledger/dispatcher.js';
 import { normalizeUsage } from '../../server/ai/contracts.js';
+import { VulpesAgent } from '../../server/ai/VulpesAgent.js';
+import { OpenRouterResponsesAdapter } from '../../server/ai/providers/openrouter.js';
+import { ChatSendRequestSchema } from '../../shared/api.js';
 import { readPayload } from '../../server/security/private-payloads.js';
 import { syntheticPrice } from '../fixtures/executions.js';
 import * as encryption from '../../server/security/encryption.js';
@@ -179,6 +182,95 @@ afterEach(async () => {
 });
 
 describe('persistent run and accounting transactions', () => {
+  it('settles terminal usage once when the agent rejects a reasoning-only response', async () => {
+    const send = vi.fn(async function* () {
+      yield Buffer.from(
+        `data: ${JSON.stringify({
+          type: 'response.completed',
+          response: {
+            status: 'completed',
+            output: [{ type: 'reasoning', summary: [] }],
+            usage: {
+              input_tokens: 2029,
+              output_tokens: 295,
+              output_tokens_details: { reasoning_tokens: 293 },
+              cost: '0.0003504',
+            },
+          },
+        })}\n\n`,
+      );
+    });
+    const agent = new VulpesAgent(a, {
+      adapter: new OpenRouterResponsesAdapter(),
+      transport: { mode: 'mock', send },
+      price: {
+        ...syntheticPrice,
+        inputPerMillion: '1',
+        outputPerMillion: '1',
+        cacheReadPerMillion: '1',
+        inputBoundTokens: 12000,
+        outputBoundTokens: 3072,
+      },
+      maxRunCostUSD: '0.25',
+    });
+    const request = ChatSendRequestSchema.parse({
+      action: 'send',
+      conversation_id: conversationA,
+      client_request_id: randomUUID(),
+      message: { id: randomUUID(), text: 'Summarize synthetic measurements.' },
+      depth: 'everyday',
+    });
+    const admission = await agent.admit(request);
+    expect(admission.result.kind).toBe('admitted');
+    if (!admission.lease || admission.result.kind !== 'admitted')
+      throw new Error('Expected an admitted synthetic run.');
+    const lease = admission.lease;
+    const events = [];
+    for await (const event of agent.run(
+      request,
+      lease,
+      admission.result.run,
+      admission.baseline,
+      new AbortController().signal,
+    ))
+      events.push(event);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(events.at(-1)).toMatchObject({ type: 'run.failed' });
+    expect(events.some((event) => event.type === 'run.completed')).toBe(false);
+    expect(await agent.ledger.summary(lease.runId)).toMatchObject({
+      state: 'failed',
+      costStatus: 'reported',
+      costUSD: '0.0003504',
+      knownCostUSD: '0.0003504',
+      reservationUSD: '0',
+    });
+    const steps = await rows('ai_steps', `run_id=eq.${lease.runId}`);
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({
+      step_type: 'generation',
+      status: 'failed',
+      cost_status: 'reported',
+      cost_usd: 0.0003504,
+      input_tokens: 2029,
+      output_tokens: 295,
+    });
+    const reservations = await rows(
+      'usage_reservations',
+      `run_id=eq.${lease.runId}`,
+    );
+    expect(reservations).toHaveLength(1);
+    expect(reservations[0]).toMatchObject({
+      status: 'settled',
+      evidence_version: 1,
+      known_cost_usd: 0.0003504,
+      unknown_cost: false,
+    });
+    expect(await account()).toMatchObject({
+      spent_usd: 0.0003504,
+      reserved_usd: 0,
+    });
+  });
   it('serializes duplicate admissions and rejects changed input; a second request gets the active run', async () => {
     const ledger = service();
     const request = input(conversationA);

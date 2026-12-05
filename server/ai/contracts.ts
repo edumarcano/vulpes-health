@@ -138,6 +138,8 @@ export type GenerationEvent = z.infer<typeof GenerationEventSchema>;
 export interface GenerationAdapter {
   readonly family: GenerationFamily;
   readonly capabilities: GenerationCapabilities;
+  /** Exact serialized generate input size; performs no transport or credential work. */
+  requestByteLength(request: GenerationRequest): number;
   generate(
     request: GenerationRequest,
     options: { signal: AbortSignal; dispatch: PaidRequestDispatcher },

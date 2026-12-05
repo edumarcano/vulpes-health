@@ -8,7 +8,10 @@ import {
   toolArguments,
   ToolErrorResultSchema,
 } from '../../server/ai/tools.js';
-import { baselineSafety } from '../../server/ai/prompts/everyday.js';
+import {
+  baselineSafety,
+  contextLimitInstructions,
+} from '../../server/ai/prompts/everyday.js';
 import { ChatSendRequestSchema } from '../../shared/api.js';
 import { chatSend, goalDraft, otherId } from '../fixtures/contracts.js';
 import { readData } from '../../server/services/measurements.js';
@@ -16,7 +19,10 @@ import {
   VulpesAgent,
   type AgentDependencies,
 } from '../../server/ai/VulpesAgent.js';
-import { OpenRouterResponsesAdapter } from '../../server/ai/providers/openrouter.js';
+import {
+  OpenRouterResponsesAdapter,
+  serializeEveryday,
+} from '../../server/ai/providers/openrouter.js';
 import { models } from '../../server/config/models.js';
 import type {
   PreparedStep,
@@ -148,6 +154,7 @@ describe('Ask server temporal grounding', () => {
       otherId,
       [],
       12000,
+      (request) => serializeEveryday(request).byteLength,
     );
     const profile = built.request.turns.find(
       (turn) =>
@@ -281,7 +288,7 @@ describe('Ask server temporal grounding', () => {
     ).toBe(true);
   });
   it('keeps historical v10 evidence from authorizing the changed v0.2 candidate', () => {
-    expect(everydayTemplateVersion).toBe('vulpes-everyday-v12');
+    expect(everydayTemplateVersion).toBe('vulpes-everyday-v13');
     expect(everydayProductionEvidence?.templateVersion).toBe(
       'vulpes-everyday-v10',
     );
@@ -463,6 +470,73 @@ function scenario(
 }
 
 describe('bounded production orchestrator with synthetic persistence and transport', () => {
+  it('keeps domain tools available after an inventory that fits the serialized bound', async () => {
+    const run = scenario([
+      responseFrame([functionCall(1, 'list_metrics', {})]),
+      responseFrame([assistantOutput('Synthetic inventory read completed.')]),
+    ]);
+    const events = await run.collect('Retrieve my latest weight reading.');
+    expect(events.at(-1)?.type).toBe('run.completed');
+    expect(run.bodies).toHaveLength(2);
+    expect(run.bodies[1]!.tools).toEqual(run.bodies[0]!.tools);
+    expect(run.bodies[1]!.tools).toContainEqual(
+      expect.objectContaining({ name: 'analyze_measurements' }),
+    );
+    expect(
+      Buffer.byteLength(JSON.stringify(run.bodies[1])),
+    ).toBeLessThanOrEqual(12000);
+    expect(run.checkpoints[0]!.result).toMatchObject({ kind: 'metrics' });
+  });
+  it('discloses the context limit in a bounded final answer without discarding tool evidence', async () => {
+    const run = scenario([
+      responseFrame([
+        {
+          type: 'reasoning',
+          id: 'synthetic-reasoning',
+          summary: [],
+          encrypted_content: 'x'.repeat(4000),
+        },
+        functionCall(1, 'list_metrics', {}),
+      ]),
+      responseFrame([
+        assistantOutput(
+          'The context limit prevents retrieving the values. Ask a narrower question.',
+        ),
+      ]),
+    ]);
+    const events = await run.collect('Retrieve my latest weight reading.');
+    expect(events.at(-1)?.type).toBe('run.completed');
+    expect(run.bodies).toHaveLength(2);
+    expect(run.bodies[1]!.tools).toEqual([]);
+    expect(run.bodies[1]!.input[0]!.content).toContain(
+      contextLimitInstructions,
+    );
+    expect(JSON.stringify(run.bodies[1])).toContain('synthetic-reasoning');
+    const savedHistory = vi.mocked(run.ledger.saveState).mock.calls.at(-1)![1];
+    expect(JSON.stringify(savedHistory)).not.toContain(
+      contextLimitInstructions,
+    );
+    expect(run.checkpoints[0]!.result).toMatchObject({ kind: 'metrics' });
+  });
+  it('fails before another send if essential evidence cannot fit even without tools', async () => {
+    const run = scenario([
+      responseFrame([
+        {
+          type: 'reasoning',
+          id: 'synthetic-oversized',
+          summary: [],
+          encrypted_content: 'x'.repeat(15000),
+        },
+        functionCall(1, 'list_metrics', {}),
+      ]),
+    ]);
+    const events = await run.collect('Retrieve my latest weight reading.');
+    expect(events.at(-1)).toMatchObject({
+      type: 'run.failed',
+      payload: { code: 'context_too_large', retryable: false },
+    });
+    expect(run.bodies).toHaveLength(1);
+  });
   it.each([
     { direction: 'decrease_to', value: 2 },
     { direction: 'increase_to', value: 1 },
@@ -817,9 +891,11 @@ describe('bounded production orchestrator with synthetic persistence and transpo
   ])(
     'recovers from %s %j via safe feedback then a repaired call',
     async (name, args, code) => {
+      // Keep the successful read small: this protects recovery independently of
+      // the separate inventory and opaque-continuation overflow cases above.
       const run = scenario([
         responseFrame([functionCall(1, name, args)]),
-        responseFrame([functionCall(2, 'list_metrics', {})]),
+        responseFrame([functionCall(2, 'list_goals', {})]),
         responseFrame([assistantOutput('Synthetic repaired answer')]),
       ]);
       const events = await run.collect();
@@ -941,17 +1017,13 @@ describe('bounded production orchestrator with synthetic persistence and transpo
     },
   );
 
-  it('counts recoverable errors toward six tool calls and uses the fourth request only for an answer', async () => {
+  it('counts recoverable errors toward six tool calls and reserves the next request for an answer', async () => {
     const run = scenario([
       responseFrame([
         functionCall(1, 'list_metrics', { bad: true }),
         functionCall(2, 'list_metrics', { bad: true }),
-      ]),
-      responseFrame([
         functionCall(3, 'list_metrics', { bad: true }),
         functionCall(4, 'list_metrics', { bad: true }),
-      ]),
-      responseFrame([
         functionCall(5, 'list_metrics', { bad: true }),
         functionCall(6, 'list_metrics', { bad: true }),
       ]),
@@ -959,9 +1031,22 @@ describe('bounded production orchestrator with synthetic persistence and transpo
     ]);
     const events = await run.collect();
     expect(events.at(-1)).toMatchObject({ type: 'run.completed' });
+    expect(run.bodies).toHaveLength(2);
+    expect(run.bodies[1]!.tools).toEqual([]);
+    expect(run.checkpoints).toHaveLength(6);
+  });
+  it('uses the fourth request only for an answer even before six tool calls', async () => {
+    const run = scenario([
+      ...[1, 2, 3].map((id) =>
+        responseFrame([functionCall(id, 'list_metrics', { bad: true })]),
+      ),
+      responseFrame([assistantOutput('Please clarify the request.')]),
+    ]);
+    const events = await run.collect();
+    expect(events.at(-1)).toMatchObject({ type: 'run.completed' });
     expect(run.bodies).toHaveLength(4);
     expect(run.bodies[3]!.tools).toEqual([]);
-    expect(run.checkpoints).toHaveLength(6);
+    expect(run.checkpoints).toHaveLength(3);
   });
 
   it.each([401, 403, 503])(

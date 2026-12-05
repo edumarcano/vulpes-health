@@ -40,7 +40,11 @@ import {
   type NormalizedUsage,
   type GenerationEvent,
 } from './contracts.js';
-import { baselineSafety, rejectCredentials } from './prompts/everyday.js';
+import {
+  baselineSafety,
+  contextLimitInstructions,
+  rejectCredentials,
+} from './prompts/everyday.js';
 import { buildContext } from './context.js';
 import { blocksOf, continuationFor } from './continuation.js';
 import { readToolDefinitions } from './tools.js';
@@ -212,6 +216,7 @@ export class VulpesAgent {
         run_id: lease.runId,
       }) as StreamEvent;
     let active: PreparedStep | null = null;
+    let activeUsage: NormalizedUsage | null = null;
     let parts: ChatPart[] = [];
     let last: RunSummary = initial;
     let failureHandled = false;
@@ -219,7 +224,7 @@ export class VulpesAgent {
       failureHandled = true;
       if (active)
         await this.ledger
-          .settle(active, null, signal.aborted ? 'cancelled' : 'failed')
+          .settle(active, activeUsage, signal.aborted ? 'cancelled' : 'failed')
           .catch(() => undefined);
       last = await this.ledger
         .finish(lease, signal.aborted ? 'cancelled' : 'failed')
@@ -259,8 +264,8 @@ export class VulpesAgent {
             : readToolDefinitions.filter(
                 (t) => t.name !== 'request_escalation',
               ),
-          Math.min(config.maxInputTokens, dependencies.price.inputBoundTokens) -
-            1000,
+          Math.min(config.maxInputTokens, dependencies.price.inputBoundTokens),
+          (request) => dependencies.adapter.requestByteLength(request),
           { family: dependencies.adapter.family, model: config.modelId },
           dependencies.evaluationClock,
         );
@@ -305,12 +310,11 @@ export class VulpesAgent {
           if (modelCall === 3 || toolCount === 6)
             request = { ...request, tools: [] };
           while (
-            Buffer.byteLength(JSON.stringify(request)) >
+            dependencies.adapter.requestByteLength(request) >
               Math.min(
                 config.maxInputTokens,
                 dependencies.price.inputBoundTokens,
-              ) -
-                1000 &&
+              ) &&
             context.selected.length
           ) {
             const excluded = context.selected.shift()!;
@@ -338,32 +342,51 @@ export class VulpesAgent {
           if (
             routingEvidence.length &&
             request.tools.length &&
-            Buffer.byteLength(JSON.stringify(request)) >
+            dependencies.adapter.requestByteLength(request) >
               Math.min(
                 config.maxInputTokens,
                 dependencies.price.inputBoundTokens,
-              ) -
-                1000
+              )
           ) {
+            const instruction = request.turns[0];
+            if (
+              instruction?.type !== 'message' ||
+              instruction.role !== 'system'
+            )
+              throw new Error('context_instruction_unavailable');
             request = {
               ...request,
-              tools:
-                role === 'everyday' && dependencies.flash
-                  ? request.tools.filter((t) => t.name === 'request_escalation')
-                  : [],
+              tools: request.tools.filter(
+                (t) =>
+                  role === 'everyday' &&
+                  dependencies.flash &&
+                  t.name === 'request_escalation',
+              ),
+              turns: [
+                {
+                  ...instruction,
+                  text: instruction.text + '\n' + contextLimitInstructions,
+                },
+                ...request.turns.slice(1),
+              ],
             };
             context.manifest.excluded.push({
               referenceId: 'tools:domain',
               reason: 'context_limit_handoff_or_final_answer',
             });
+            context.manifest.included.push({
+              reference: {
+                id: 'instruction:context-limit',
+                kind: 'instruction',
+                label: 'Context limit instruction',
+              },
+              contentHash: requestHash(contextLimitInstructions),
+              tokenEstimate: Buffer.byteLength(contextLimitInstructions),
+            });
           }
           if (
-            Buffer.byteLength(JSON.stringify(request)) >
-            Math.min(
-              config.maxInputTokens,
-              dependencies.price.inputBoundTokens,
-            ) -
-              1000
+            dependencies.adapter.requestByteLength(request) >
+            Math.min(config.maxInputTokens, dependencies.price.inputBoundTokens)
           )
             throw new HttpFailure(
               413,
@@ -392,6 +415,7 @@ export class VulpesAgent {
             },
             (step) => {
               active = step;
+              activeUsage = null;
             },
             signal,
           );
@@ -452,6 +476,7 @@ export class VulpesAgent {
               } else if (next.type === 'usage') {
                 if (usage) throw new Error('duplicate_usage');
                 usage = next.usage;
+                activeUsage = usage;
               } else completion = next;
             }
             if (pendingText) {
@@ -480,6 +505,7 @@ export class VulpesAgent {
               ...completion.metadata,
             },
           );
+          activeUsage = null;
           const candidate = dependencies.evaluationBinding;
           if (
             candidate &&

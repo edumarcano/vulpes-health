@@ -31,35 +31,38 @@ export async function toolErrorProbeAdapter(
     });
   }
   const adapter = new OpenRouterResponsesAdapter();
+  const probe = (request: GenerationRequest): GenerationRequest => {
+    const callId = 'synthetic-rejected-list-metrics-v1';
+    return {
+      ...request,
+      tools: [],
+      continuation: null,
+      turns: [
+        ...request.turns,
+        {
+          type: 'tool_call',
+          callId,
+          name: 'list_metrics',
+          arguments: { compatibility_probe: true },
+        },
+        {
+          type: 'tool_result',
+          callId,
+          name: 'list_metrics',
+          result: { result: feedback },
+        },
+      ],
+    };
+  };
   let used = false;
   return {
     family: adapter.family,
     capabilities: adapter.capabilities,
+    requestByteLength: (request) => adapter.requestByteLength(probe(request)),
     generate(request, options) {
       if (used) throw new Error('protocol_probe_single_request_only');
       used = true;
-      const callId = 'synthetic-rejected-list-metrics-v1';
-      const probe: GenerationRequest = {
-        ...request,
-        tools: [],
-        continuation: null,
-        turns: [
-          ...request.turns,
-          {
-            type: 'tool_call',
-            callId,
-            name: 'list_metrics',
-            arguments: { compatibility_probe: true },
-          },
-          {
-            type: 'tool_result',
-            callId,
-            name: 'list_metrics',
-            result: { result: feedback },
-          },
-        ],
-      };
-      return adapter.generate(probe, options);
+      return adapter.generate(probe(request), options);
     },
   };
 }

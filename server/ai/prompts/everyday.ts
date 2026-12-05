@@ -1,6 +1,8 @@
 import { everydayTemplateVersion } from '../../config/everyday-versions.js';
 export { rejectCredentials } from '../../security/credentials.js';
 export const templateVersion = everydayTemplateVersion;
+export const contextLimitInstructions =
+  'The context budget removed domain tools. Use only the retained facts and calculations; do not calculate from raw rows. State which requested data or calculations remain unavailable because of this limit and suggest a narrower question. Do not ask permission to retrieve data or promise another tool call. Only advertised tools remain available.';
 export const safetyInstructions = `You are Vulpes, a personal wellness assistant.
 Use tools for personal facts and analyze_measurements for statistics; never invent data or do row arithmetic. Decode returned columns/dictionaries; respect declared rounding.
 Separate observations, calculations, interpretation and suggestions; clarify ambiguous metrics/sources/methods/intervals.

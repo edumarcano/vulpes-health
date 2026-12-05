@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ChatSendRequestSchema } from '../../shared/api.js';
+import {
+  API_JSON_LIMIT_BYTES,
+  ChatSendRequestSchema,
+} from '../../shared/api.js';
 import { boundContext } from '../../server/ai/context.js';
 import {
   safetyInstructions,
@@ -183,13 +186,21 @@ describe('chat contracts, bounded context and safety', () => {
     const bounded = boundContext(
       essential,
       [group],
-      Buffer.byteLength(JSON.stringify(essential)) + 100,
+      serializeEveryday(essential).byteLength + 100,
+      (request) => serializeEveryday(request).byteLength,
     );
     expect(bounded.excluded).toEqual([
       { referenceId: 'old', reason: 'context_limit' },
     ]);
     expect(bounded.request.turns[0]).toEqual(essential.turns[0]);
-    expect(() => boundContext(essential, [], 10)).toThrow('essential context');
+    expect(() =>
+      boundContext(
+        essential,
+        [],
+        10,
+        (request) => serializeEveryday(request).byteLength,
+      ),
+    ).toThrow('essential context');
   });
   it('rejects recognizable credentials and provides deterministic safety guidance', () => {
     for (const value of [
@@ -202,6 +213,40 @@ describe('chat contracts, bounded context and safety', () => {
     expect(rejectCredentials('How is my weight?')).toBe(false);
     expect(baselineSafety('I have severe chest pain')).toContain('emergency');
     expect(baselineSafety('Can you diagnose me?')).toContain('cannot diagnose');
+  });
+  it('prunes oversized stored history before serializer input validation', () => {
+    const groups = Array.from({ length: 33 }, (_, index) => ({
+      id: `history-${index}`,
+      turns: [
+        {
+          type: 'message' as const,
+          role: 'user' as const,
+          text: 'Synthetic question',
+        },
+        {
+          type: 'message' as const,
+          role: 'assistant' as const,
+          text: 'x'.repeat(64000),
+        },
+      ],
+      continuation: null,
+    }));
+    expect(Buffer.byteLength(JSON.stringify(groups))).toBeGreaterThan(
+      API_JSON_LIMIT_BYTES,
+    );
+    const bounded = boundContext(
+      request,
+      groups,
+      12000,
+      (value) => serializeEveryday(value).byteLength,
+    );
+    expect(bounded.request).toEqual(request);
+    expect(bounded.excluded).toEqual(
+      groups.map((group) => ({
+        referenceId: group.id,
+        reason: 'context_limit',
+      })),
+    );
   });
 });
 describe('Everyday Responses wire adapter', () => {

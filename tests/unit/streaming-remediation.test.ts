@@ -509,6 +509,49 @@ it('keeps parser failure classified as failure and unknown usage pending', async
   expectPending('failed');
 });
 
+it('settles committed usage when the adapter rejects the answer after reporting its cost', async () => {
+  const agent = new VulpesAgent(context, {
+    adapter: new OpenRouterResponsesAdapter(),
+    transport: transport([
+      frame({
+        type: 'response.completed',
+        response: {
+          status: 'completed',
+          output: [{ type: 'reasoning' }],
+          usage: {
+            input_tokens: 2029,
+            output_tokens: 295,
+            output_tokens_details: { reasoning_tokens: 293 },
+            cost: 0.0003504,
+          },
+        },
+      }),
+    ]),
+    price,
+    maxRunCostUSD: '1',
+  });
+  const emitted = [];
+  for await (const event of agent.run(
+    input,
+    lease,
+    summary,
+    null,
+    new AbortController().signal,
+  ))
+    emitted.push(event);
+  expect(emitted.at(-1)?.type).toBe('run.failed');
+  expect(emitted.some((event) => event.type === 'run.completed')).toBe(false);
+  expect(emitted.some((event) => event.type === 'text.delta')).toBe(false);
+  expect(
+    store.calls.filter((call) => call.name === 'authorize_send_v1'),
+  ).toHaveLength(1);
+  expect(settlements()).toHaveLength(1);
+  expect(settlements()[0]).toMatchObject({
+    p_status: 'failed',
+    p_evidence: { source: 'reported', costUSD: '0.0003504' },
+  });
+});
+
 it('does not call or wait for hung cleanup during authorization', async () => {
   store.cleanup = 'hang';
   const { ledger, step } = await prepare();

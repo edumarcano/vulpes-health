@@ -147,6 +147,7 @@ describe('chat proposal authority and bounded catalogue', () => {
       },
       [],
       11000,
+      (request) => serializeEveryday(request).byteLength,
     ).request;
     expect(serializeEveryday(request).byteLength).toBeLessThanOrEqual(12000);
     expect(() =>
@@ -160,6 +161,7 @@ describe('chat proposal authority and bounded catalogue', () => {
         },
         [],
         11000,
+        (request) => serializeEveryday(request).byteLength,
       ),
     ).toThrow('essential context');
   });

@@ -163,6 +163,9 @@ export class OpenRouterResponsesAdapter implements GenerationAdapter {
   constructor(readonly evaluationBinding?: EvaluationBinding) {
     if (evaluationBinding) assertEvaluationBinding(evaluationBinding);
   }
+  requestByteLength(request: GenerationRequest): number {
+    return serializeEveryday(request, this.evaluationBinding).byteLength;
+  }
   async *generate(
     request: GenerationRequest,
     options: { signal: AbortSignal; dispatch: PaidRequestDispatcher },
@@ -175,13 +178,13 @@ export class OpenRouterResponsesAdapter implements GenerationAdapter {
     let terminal = false;
     let frameBytes = 0;
     const argumentsById = new Map<string, string>();
-    const parse = (frame: string): GenerationEvent[] => {
+    const parse = function* (frame: string): Generator<GenerationEvent> {
       const data = frame
         .split('\n')
         .filter((line) => line.startsWith('data:'))
         .map((line) => line.slice(5).trimStart())
         .join('\n');
-      if (!data || data === '[DONE]') return [];
+      if (!data || data === '[DONE]') return;
       if (terminal) throw new Error('provider_event_after_terminal');
       const event = z
         .object({ type: z.string() })
@@ -191,13 +194,14 @@ export class OpenRouterResponsesAdapter implements GenerationAdapter {
         const delta = z.string().parse(event.delta);
         text += delta;
         if (Buffer.byteLength(text) > 65536) throw new Error('output_limit');
-        return [{ type: 'text.delta', text: delta }];
+        yield { type: 'text.delta', text: delta };
+        return;
       }
       if (event.type === 'response.function_call_arguments.delta') {
         const id = z.string().min(1).parse(event.item_id);
         const delta = z.string().parse(event.delta);
         argumentsById.set(id, (argumentsById.get(id) ?? '') + delta);
-        return [];
+        return;
       }
       if (event.type === 'response.failed' || event.type === 'error')
         throw new Error('provider_failed');
@@ -205,7 +209,7 @@ export class OpenRouterResponsesAdapter implements GenerationAdapter {
         event.type !== 'response.completed' &&
         event.type !== 'response.incomplete'
       )
-        return [];
+        return;
       const done = completedSchema.parse(event);
       const out: GenerationEvent[] = [];
       const seen = new Set<string>();
@@ -216,94 +220,114 @@ export class OpenRouterResponsesAdapter implements GenerationAdapter {
         (done.type === 'response.completed' ? 'completed' : 'incomplete')
       )
         throw new Error('invalid_finish_state');
-      const calls = [];
-      for (const item of done.response.output) {
-        const base = z.object({ type: z.string() }).passthrough().parse(item);
-        if (base.type === 'function_call') {
-          const call = z
-            .object({
-              id: z.string().min(1),
-              call_id: z.string().min(1),
-              name: z.string().min(1),
-              arguments: z.string(),
-            })
-            .parse(base);
-          if (
-            seen.has(call.call_id) ||
-            (argumentsById.has(call.id) &&
-              argumentsById.get(call.id) !== call.arguments)
-          )
-            throw new Error('invalid_tool_call');
-          seen.add(call.call_id);
-          calls.push(
-            ToolCallSchema.parse({
-              callId: call.call_id,
-              name: call.name,
-              arguments: JSON.parse(call.arguments),
-            }),
-          );
-          argumentsById.delete(call.id);
-        } else if (base.type === 'message') {
-          const message = z
-            .object({
-              role: z.literal('assistant'),
-              content: z.array(
-                z.discriminatedUnion('type', [
-                  z.object({
-                    type: z.literal('output_text'),
-                    text: z.string(),
-                  }),
-                  z.object({ type: z.literal('refusal'), refusal: z.string() }),
-                ]),
-              ),
-            })
-            .parse(base);
-          for (const part of message.content) {
-            finalText += part.type === 'output_text' ? part.text : part.refusal;
-            if (part.type === 'refusal') blocked = true;
-          }
-        } else if (base.type !== 'reasoning')
-          throw new Error('unsupported_provider_output');
+      const usage = done.response.usage
+        ? providerUsage(done.response.usage)
+        : null;
+      try {
+        const calls = [];
+        for (const item of done.response.output) {
+          const base = z.object({ type: z.string() }).passthrough().parse(item);
+          if (base.type === 'function_call') {
+            const call = z
+              .object({
+                id: z.string().min(1),
+                call_id: z.string().min(1),
+                name: z.string().min(1),
+                arguments: z.string(),
+              })
+              .parse(base);
+            if (
+              seen.has(call.call_id) ||
+              (argumentsById.has(call.id) &&
+                argumentsById.get(call.id) !== call.arguments)
+            )
+              throw new Error('invalid_tool_call');
+            seen.add(call.call_id);
+            calls.push(
+              ToolCallSchema.parse({
+                callId: call.call_id,
+                name: call.name,
+                arguments: JSON.parse(call.arguments),
+              }),
+            );
+            argumentsById.delete(call.id);
+          } else if (base.type === 'message') {
+            const message = z
+              .object({
+                role: z.literal('assistant'),
+                content: z.array(
+                  z.discriminatedUnion('type', [
+                    z.object({
+                      type: z.literal('output_text'),
+                      text: z.string(),
+                    }),
+                    z.object({
+                      type: z.literal('refusal'),
+                      refusal: z.string(),
+                    }),
+                  ]),
+                ),
+              })
+              .parse(base);
+            for (const part of message.content) {
+              finalText +=
+                part.type === 'output_text' ? part.text : part.refusal;
+              if (part.type === 'refusal') blocked = true;
+            }
+          } else if (base.type !== 'reasoning')
+            throw new Error('unsupported_provider_output');
+        }
+        if (
+          argumentsById.size ||
+          (text && text !== finalText) ||
+          (!finalText && !calls.length && !blocked)
+        )
+          throw new Error('incomplete_provider_output');
+        if (!text && finalText)
+          out.push({ type: 'text.delta', text: finalText });
+        for (const call of calls) out.push({ type: 'tool.call', call });
+        if (usage) out.push({ type: 'usage', usage });
+        const count = (finalText ? 1 : 0) + calls.length;
+        const continuation = continuationFor(
+          [
+            ...blocksOf(request.continuation),
+            ...(count
+              ? [
+                  {
+                    at: request.turns.length,
+                    count,
+                    items: done.response.output,
+                  },
+                ]
+              : []),
+          ],
+          'openrouter_responses',
+          config.modelId,
+        );
+        terminal = true;
+        out.push({
+          type: 'completed',
+          finishReason: blocked
+            ? 'blocked'
+            : done.type === 'response.incomplete'
+              ? 'length'
+              : calls.length
+                ? 'tool_calls'
+                : 'stop',
+          continuation,
+          metadata: {
+            providerRequestId: done.response.id ?? null,
+            effectiveModel: done.response.model ?? null,
+            effectiveEffort: done.response.reasoning?.effort ?? null,
+          },
+        });
+      } catch (error) {
+        // A rejected answer can still carry a trustworthy terminal charge.
+        // Preserve accounting without accepting output or retrying the request.
+        if (usage) yield { type: 'usage', usage };
+        throw error;
       }
-      if (
-        argumentsById.size ||
-        (text && text !== finalText) ||
-        (!finalText && !calls.length && !blocked)
-      )
-        throw new Error('incomplete_provider_output');
-      if (!text && finalText) out.push({ type: 'text.delta', text: finalText });
-      for (const call of calls) out.push({ type: 'tool.call', call });
-      if (done.response.usage)
-        out.push({ type: 'usage', usage: providerUsage(done.response.usage) });
-      const count = (finalText ? 1 : 0) + calls.length;
-      const continuation = continuationFor(
-        [
-          ...blocksOf(request.continuation),
-          ...(count
-            ? [{ at: request.turns.length, count, items: done.response.output }]
-            : []),
-        ],
-        'openrouter_responses',
-        config.modelId,
-      );
-      terminal = true;
-      out.push({
-        type: 'completed',
-        finishReason: blocked
-          ? 'blocked'
-          : done.type === 'response.incomplete'
-            ? 'length'
-            : calls.length
-              ? 'tool_calls'
-              : 'stop',
-        continuation,
-        metadata: {
-          providerRequestId: done.response.id ?? null,
-          effectiveModel: done.response.model ?? null,
-          effectiveEffort: done.response.reasoning?.effort ?? null,
-        },
-      });
-      return out;
+      yield* out;
     };
     for await (const chunk of options.dispatch.send(
       {

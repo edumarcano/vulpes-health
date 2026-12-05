@@ -45,6 +45,9 @@ export class SyntheticGenerationAdapter implements GenerationAdapter {
     readonly capabilities: GenerationCapabilities,
     private readonly transport: SyntheticGenerationTransport,
   ) {}
+  requestByteLength(request: GenerationRequest): number {
+    return Buffer.byteLength(JSON.stringify(request));
+  }
   async *generate(
     request: GenerationRequest,
     { signal }: { signal: AbortSignal },

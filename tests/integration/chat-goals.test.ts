@@ -29,7 +29,10 @@ import { prepareGoalTool, providerToolResult } from '../../server/ai/tools.js';
 import { readPayload } from '../../server/security/private-payloads.js';
 import { InspectionService } from '../../server/services/inspection.js';
 import { addMeasurement } from '../../server/services/measurements.js';
-import { safetyInstructions } from '../../server/ai/prompts/everyday.js';
+import {
+  contextLimitInstructions,
+  safetyInstructions,
+} from '../../server/ai/prompts/everyday.js';
 
 let db: LocalSupabase;
 let a: AuthContext;
@@ -487,7 +490,9 @@ it.each([1, 20])(
     expect(transport.requests).toHaveLength(3);
     const final = JSON.parse(transport.requests[2]!.toString());
     expect(final.tools).toEqual([]);
-    expect(final.input[0].content).toBe(safetyInstructions);
+    expect(final.input[0].content).toBe(
+      safetyInstructions + '\n' + contextLimitInstructions,
+    );
     const progress = final.input
       .filter((item: { type: string }) => item.type === 'function_call_output')
       .map((item: { output: string }) => JSON.parse(item.output).result)

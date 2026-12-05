@@ -11,6 +11,7 @@ import { GoalService } from '../../server/services/goals.js';
 import { readPayload } from '../../server/security/private-payloads.js';
 import { ChatPartSchema } from '../../shared/chat.js';
 import { buildContext } from '../../server/ai/context.js';
+import { serializeEveryday } from '../../server/ai/providers/openrouter.js';
 import { chatSend } from '../fixtures/contracts.js';
 import { ChatSendRequestSchema } from '../../shared/api.js';
 import { METRIC_CONTENT_VERSION } from '../../shared/metrics.js';
@@ -425,6 +426,7 @@ describe('saved evidence admission', () => {
       evidence.resultId,
       [],
       12000,
+      (request) => serializeEveryday(request).byteLength,
     );
     expect(result.selected).toEqual([]);
     expect(result.manifest.excluded).toContainEqual({

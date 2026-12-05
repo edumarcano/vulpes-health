@@ -2,7 +2,7 @@
 
 This document explains how to reproduce the local evidence and lists what a broader release still needs. The personal-owner handoff is complete. Release to other accounts is a separate decision with its own gates.
 
-The v0.2.0 implementation candidate has changed goal/tool evidence and uses template `vulpes-everyday-v12`. Historical v10 approval does not authorize it: live availability and owner-pilot hosted builds fail closed pending fresh verification and selection. The already serving artifact has not been changed by the open PR stack. See [M4 evidence](../evidence/v0.2.0/m4-goals.md) and the [v0.2.0 acceptance map](../evidence/v0.2.0/acceptance-map.json).
+The v0.2.0 implementation candidate has changed goal/tool evidence and uses template `vulpes-everyday-v13` with Responses adapter v4. Historical v10 approval and the v3 connectivity diagnostic do not authorize it: live availability and owner-pilot hosted builds fail closed pending fresh verification and selection. The already serving artifact has not been changed by the open PR stack. See [M4 evidence](../evidence/v0.2.0/m4-goals.md), the [comparison interruption record](../evidence/v0.2.0/m5-first-live-interruption.md) and the [v0.2.0 acceptance map](../evidence/v0.2.0/acceptance-map.json).
 
 ## v0.2.0 candidate verification
 

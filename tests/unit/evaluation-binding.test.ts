@@ -761,10 +761,16 @@ describe('catalog evaluation binding', () => {
       },
       { id: 'unknown', turns, continuation: continuationFor(blocks) },
     ];
-    const bounded = boundContext(request, groups, 10000, {
-      family: 'openrouter_responses',
-      model: binding.config.modelId,
-    });
+    const bounded = boundContext(
+      request,
+      groups,
+      10000,
+      (request) => serializeEveryday(request, binding).byteLength,
+      {
+        family: 'openrouter_responses',
+        model: binding.config.modelId,
+      },
+    );
     expect(bounded.request.turns).toHaveLength(4);
     expect(bounded.request.continuation).toMatchObject({
       model: binding.config.modelId,

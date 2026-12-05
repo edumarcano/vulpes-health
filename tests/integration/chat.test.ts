@@ -1912,7 +1912,9 @@ describe('synthetic HTTP → PostgreSQL → tool → continuation → SSE', () =
       ]);
       expect(saved.run).toMatchObject({
         traceState: 'incomplete',
-        costStatus: 'pending',
+        costStatus: 'reported',
+        knownCostUSD: '0.001',
+        reservationUSD: '0',
       });
       const inspected = (
         await (await api(`/api/executions?run=${saved.run.id}`)).json()
@@ -1920,7 +1922,9 @@ describe('synthetic HTTP → PostgreSQL → tool → continuation → SSE', () =
       expect(inspected.run).toMatchObject({
         state: 'failed',
         traceState: 'incomplete',
-        costStatus: 'pending',
+        costStatus: 'reported',
+        knownCostUSD: '0.001',
+        reservationUSD: '0',
       });
       expect(inspected.steps[0].status).not.toBe('completed');
     });
@@ -1940,11 +1944,8 @@ describe('synthetic HTTP → PostgreSQL → tool → continuation → SSE', () =
               call_id: `call-${requests}-${i}`,
               // A small read isolates the request/tool ceilings from full-registry
               // payload capacity, which has its own real-data acceptance case.
-              name: 'explain_metrics',
-              arguments: JSON.stringify({
-                metrics: ['weight'],
-                include_reference: false,
-              }),
+              name: 'list_goals',
+              arguments: '{}',
             })),
           );
         },
@@ -1972,6 +1973,7 @@ describe('synthetic HTTP → PostgreSQL → tool → continuation → SSE', () =
     const adapter: GenerationAdapter = {
       family: 'openrouter_responses',
       capabilities: { streaming: true, tools: true },
+      requestByteLength: () => Buffer.byteLength('{"replacement":true}'),
       async *generate(_request, { signal, dispatch }) {
         for await (const chunk of dispatch.send(
           {

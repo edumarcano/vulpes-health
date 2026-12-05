@@ -1,5 +1,16 @@
 # Implementation decisions
 
+## Evaluation context and failed-answer accounting (2026-12-05)
+
+| Decision | Reason and boundary |
+| --- | --- |
+| Size the serialized provider request through the adapter | An actual Luna follow-up with all tools was 11,914 bytes, within the verified 12,000-byte bound, but internal JSON plus an arbitrary 1,000-byte deduction removed its tools. Context selection now uses the same serializer as dispatch. Large stored history is pruned before serializer validation; safety and opaque continuation remain intact. The ledger independently enforces the unchanged wire bound. |
+| Disclose bounded final-answer mode without deleting evidence | When tools no longer fit, retain complete facts and calculations and the existing optional handoff/final-answer fallback. A transient server instruction requires disclosure of missing data or calculations due to the context limit, forbids asking for retrieval permission and prohibits raw-row arithmetic. It stays outside saved conversation history. If essential evidence still cannot fit without tools, stop with `context_too_large` before dispatch. The four-request/six-tool limits remain; no higher ceilings or benchmark success is implied. |
+| Preserve trusted terminal usage when rejecting an answer | A reasoning-only terminal response reported a cost but failed answer validation. The Responses parser now yields valid usage before rejecting malformed output, and the agent settles it once as failed. Consumer-owned dispatch finalization does not first write a conflicting unknown-cost settlement. Truncated responses without usage keep their holds. |
+| Invalidate earlier compatibility evidence | Responses v4 and template v13 bind the accounting/context changes. Historical failed results and the successful v3 connectivity diagnostic stay unchanged and do not authorize this candidate. No model, effort, price, production activation or deployment changes here. |
+
+See the [comparison interruption record](evidence/v0.2.0/m5-first-live-interruption.md) for the observed requests and verification limits.
+
 The [product and architecture decisions](spec/v0.1.0/DECISIONS.md) are authoritative. This log records the implementation choices that shape ongoing operation, each with its reason. Dated blow-by-blow history is in [Git](https://github.com/edumarcano/vulpes-health/blob/e57c821/docs/DECISIONS_IMPLEMENTATION.md).
 
 ## Five-configuration evaluation preparation (2026-12-04)

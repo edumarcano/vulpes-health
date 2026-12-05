@@ -142,6 +142,9 @@ export class VertexGenerationAdapter implements GenerationAdapter {
     )
       throw new Error('unapproved_endpoint');
   }
+  requestByteLength(request: GenerationRequest): number {
+    return serializeVertex(request, this.role).byteLength;
+  }
   async *generate(
     request: GenerationRequest,
     options: { signal: AbortSignal; dispatch: PaidRequestDispatcher },

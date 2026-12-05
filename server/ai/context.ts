@@ -7,7 +7,10 @@ import { readPayload } from '../security/private-payloads.js';
 import { requestHash } from './ledger/execution.js';
 import { safetyInstructions, templateVersion } from './prompts/everyday.js';
 import { HttpFailure } from '../http/failure.js';
-import type { ChatSendRequest } from '../../shared/api.js';
+import {
+  API_JSON_LIMIT_BYTES,
+  type ChatSendRequest,
+} from '../../shared/api.js';
 import type { ContextManifest } from '../../shared/domain.js';
 import { blocksOf, continuationFor } from './continuation.js';
 import { Temporal } from '@js-temporal/polyfill';
@@ -32,6 +35,7 @@ export function boundContext(
   essential: GenerationRequest,
   groups: ContextGroup[],
   maxBytes: number,
+  requestByteLength: (request: GenerationRequest) => number,
   target?: ContinuationTarget,
 ) {
   const excluded: { referenceId: string; reason: string }[] = [];
@@ -77,16 +81,18 @@ export function boundContext(
       ),
     };
   };
-  while (
-    Buffer.byteLength(JSON.stringify(compose())) > maxBytes &&
-    selected.length
-  )
+  // The serializer validates the global input cap; prune large stored groups
+  // before asking it to measure the smaller provider wire envelope.
+  const exceedsBound = (request: GenerationRequest) =>
+    Buffer.byteLength(JSON.stringify(request)) > API_JSON_LIMIT_BYTES ||
+    requestByteLength(request) > maxBytes;
+  while (exceedsBound(compose()) && selected.length)
     excluded.push({
       referenceId: selected.shift()!.id,
       reason: 'context_limit',
     });
   const request = compose();
-  if (Buffer.byteLength(JSON.stringify(request)) > maxBytes)
+  if (exceedsBound(request))
     throw new HttpFailure(
       413,
       'context_too_large',
@@ -104,6 +110,7 @@ export async function buildContext(
   runId: string,
   tools: GenerationRequest['tools'],
   maxBytes: number,
+  requestByteLength: (request: GenerationRequest) => number,
   target?: ContinuationTarget,
   evaluationClock?: () => Temporal.Instant,
 ) {
@@ -331,7 +338,13 @@ export async function buildContext(
     tools,
     continuation: null,
   };
-  const bounded = boundContext(essential, groups, maxBytes, target);
+  const bounded = boundContext(
+    essential,
+    groups,
+    maxBytes,
+    requestByteLength,
+    target,
+  );
   const manifest: ContextManifest = {
     captureVersion: 2,
     templateVersion,
