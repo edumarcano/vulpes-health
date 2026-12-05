@@ -183,6 +183,7 @@ export const evaluationCandidates = freezeEvaluationCatalog(
       price: evaluationPrice,
       enabledByDefault: false,
       evaluationOnly: true,
+      evaluationProviders: ['azure'],
     },
     'luna-medium': {
       ...models.everyday,
@@ -190,12 +191,14 @@ export const evaluationCandidates = freezeEvaluationCatalog(
       reasoning: { effort: 'medium' },
       enabledByDefault: false,
       evaluationOnly: true,
+      evaluationProviders: ['azure'],
     },
     'haiku-low': {
       ...models.everyday,
       modelId: 'anthropic/claude-haiku-5.5',
       enabledByDefault: false,
       evaluationOnly: true,
+      evaluationProviders: ['google-vertex/global', 'amazon-bedrock'],
       price: {
         ...evaluationPrice,
         id: 'openrouter-haiku-5.5-20261117-conservative',
@@ -209,6 +212,7 @@ export const evaluationCandidates = freezeEvaluationCatalog(
       reasoning: { effort: 'medium' },
       enabledByDefault: false,
       evaluationOnly: true,
+      evaluationProviders: ['google-vertex/global', 'amazon-bedrock'],
       price: {
         ...evaluationPrice,
         id: 'openrouter-haiku-5.5-20261117-conservative',

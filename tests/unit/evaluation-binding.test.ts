@@ -85,7 +85,7 @@ function withEvidence(id: 'luna-low' | 'luna-medium' = 'luna-medium') {
       checkedAt: binding.config.price.checkedAt,
       sourceURL: 'https://example.test/privacy',
       safetyRetention: 'excluded',
-      guard: { kind: 'endpoint_allowlist', endpoints: ['Synthetic endpoint'] },
+      guard: { kind: 'endpoint_allowlist', endpoints: ['azure'] },
     },
   });
 }
@@ -688,6 +688,10 @@ describe('catalog evaluation binding', () => {
         data_collection: 'deny',
         require_parameters: true,
         max_price: { prompt: '0.20', completion: '1.00' },
+        only: id.startsWith('luna')
+          ? ['azure']
+          : ['google-vertex/global', 'amazon-bedrock'],
+        allow_fallbacks: false,
       });
       expect(() => assertEvaluationBody(binding, bytes)).not.toThrow();
       for (const changed of [

@@ -170,6 +170,16 @@ export function assessEvaluationBinding(
       state: 'unavailable' as const,
       reason: 'evaluation_privacy_unverified',
     };
+  try {
+    evaluationProviderSettings(binding);
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      error.message !== 'evaluation_provider_scope_mismatch'
+    )
+      throw error;
+    return { state: 'unavailable' as const, reason: error.message };
+  }
   return readiness;
 }
 

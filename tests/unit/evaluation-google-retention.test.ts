@@ -34,12 +34,22 @@ function evidence(id: EvaluationCandidateId) {
 
 describe('approved Google Vertex evaluation retention', () => {
   it.each([
-    'luna-low',
-    'haiku-low',
-    'haiku-medium',
-    'ember-low',
-    'ember-medium',
+    ['luna-low', ['azure']],
+    ['luna-medium', ['azure']],
+    ['haiku-low', ['google-vertex/global', 'amazon-bedrock']],
+    ['haiku-medium', ['google-vertex/global', 'amazon-bedrock']],
   ] as const)(
+    'limits %s even when the account permits other retention endpoints',
+    (id, endpoints) => {
+      expect(
+        evaluationProviderSettings(createEvaluationBinding(id)),
+      ).toMatchObject({
+        only: endpoints,
+        allow_fallbacks: false,
+      });
+    },
+  );
+  it.each(['haiku-low', 'haiku-medium', 'ember-low', 'ember-medium'] as const)(
     'confines the approved exception to the exact Google route for %s',
     (id) => {
       const binding = createEvaluationBinding(id, { privacy: evidence(id) });
@@ -130,6 +140,44 @@ describe('approved Google Vertex evaluation retention', () => {
     ).toThrow();
   });
 
+  it('records Luna low approval without forcing its currently unavailable Google route', () => {
+    const base = createEvaluationBinding('luna-low');
+    const privacy = evidence('luna-low');
+    if (base.config.price.status !== 'verified')
+      throw new Error('test_price_missing');
+    const b = createEvaluationBinding('luna-low', {
+      privacy,
+      capabilities: {
+        version: 1,
+        provider: 'openrouter',
+        model: base.config.modelId,
+        effort: 'low',
+        adapterVersion: base.adapterVersion,
+        templateVersion: base.templateVersion,
+        priceId: base.config.price.id,
+        priceHash: base.priceHash,
+        inputBoundTokens: 12000,
+        outputBoundTokens: 3072,
+        streaming: true,
+        tools: true,
+        zdr: true,
+        checkedAt: privacy.checkedAt,
+        sourceURL: 'https://example.test/synthetic-capabilities',
+      },
+    });
+    expect(b.privacy?.safetyRetention).toBe('google_vertex_accepted');
+    expect(() => evaluationProviderSettings(b)).toThrow(
+      'evaluation_provider_scope_mismatch',
+    );
+    expect(assessEvaluationBinding(b, true, '1')).toEqual({
+      state: 'unavailable',
+      reason: 'evaluation_provider_scope_mismatch',
+    });
+    expect(
+      evaluationProviderSettings(createEvaluationBinding('luna-low')).only,
+    ).toEqual(['azure']);
+  });
+
   it('admits the approved scope only with matching capability and price evidence', () => {
     const base = createEvaluationBinding('haiku-low');
     if (base.config.price.status !== 'verified')
@@ -204,7 +252,10 @@ describe('approved Google Vertex evaluation retention', () => {
         },
       },
     });
-    expect(evaluationProviderSettings(b)).not.toHaveProperty('only');
+    expect(evaluationProviderSettings(b).only).toEqual([
+      'google-vertex/global',
+      'amazon-bedrock',
+    ]);
     expect(b.privacy?.safetyRetention).toBe('excluded');
   });
 });
