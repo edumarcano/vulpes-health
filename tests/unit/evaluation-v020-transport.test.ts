@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   captureV020TransportOutcome,
@@ -42,6 +43,215 @@ async function setup() {
 async function diagnostic(dir: string, id = row.claim.claimId) {
   return JSON.parse(await readFile(join(dir, id + '.transport.json'), 'utf8'));
 }
+async function rejection(dir: string) {
+  return JSON.parse(
+    await readFile(join(dir, row.claim.claimId + '.rejection.json'), 'utf8'),
+  );
+}
+
+it('captures only allowlisted rejection fields while preserving the response and unresolved claim', async () => {
+  const dir = await setup();
+  const secret = 'sk-or-v1-private-canary';
+  const body = JSON.stringify({
+    error: {
+      code: 404,
+      message: secret,
+      metadata: {
+        failed_routing_step: 'Filter by Guardrails',
+        ineligibility_reasons: [
+          {
+            reason: 'model-ignored-by-guardrail',
+            endpoint_count: 3,
+            private: secret,
+          },
+          { reason: secret, endpoint_count: 99 },
+        ],
+        raw: secret,
+      },
+    },
+    health: secret,
+  });
+  const response = new Response(body, {
+    status: 404,
+    headers: { 'content-type': 'application/json' },
+  });
+  await captureV020TransportOutcome(dir, row, async () => response);
+  expect(await rejection(dir)).toMatchObject({
+    schemaVersion: 1,
+    claimId: row.claim.claimId,
+    httpStatus: 404,
+    detail: {
+      state: 'captured',
+      code: 404,
+      routingStep: 'Filter by Guardrails',
+      ineligibilityReasons: [
+        { reason: 'model-ignored-by-guardrail', endpointCount: 3 },
+      ],
+    },
+  });
+  expect(JSON.stringify(await rejection(dir))).not.toContain(secret);
+  expect(response.bodyUsed).toBe(false);
+  expect(await response.text()).toBe(body);
+  expect(await readClaims(dir)).toEqual([row]);
+});
+
+it.each([
+  [
+    'message-only data policy',
+    JSON.stringify({
+      error: {
+        code: 404,
+        message: 'No endpoints found matching your data policy. private canary',
+      },
+    }),
+    { state: 'captured', messageCategory: 'data_policy' },
+  ],
+  [
+    'message-only guardrail policy',
+    JSON.stringify({
+      error: {
+        code: 404,
+        message:
+          '0 endpoints out of 3 requested are available matching your guardrail restrictions and data policy. private canary',
+      },
+    }),
+    { state: 'captured', messageCategory: 'guardrail_or_data_policy' },
+  ],
+  [
+    'Responses canonical error',
+    JSON.stringify({
+      error_type: 'authentication',
+      error: { code: 'server_error', message: 'private canary' },
+    }),
+    {
+      state: 'captured',
+      code: 'server_error',
+      errorType: 'authentication',
+      messageCategory: null,
+    },
+  ],
+  [
+    'unknown fields',
+    JSON.stringify({
+      error: {
+        code: 'synthetic-private-code',
+        metadata: {
+          failed_routing_step: 'synthetic-private-step',
+          limit_source: 'synthetic-private-limit',
+        },
+      },
+    }),
+    {
+      state: 'captured',
+      code: null,
+      routingStep: null,
+      limitSource: null,
+      ineligibilityReasons: [],
+    },
+  ],
+  [
+    'known budget source',
+    JSON.stringify({
+      error: { code: 402, metadata: { limit_source: 'openrouter_key_limit' } },
+    }),
+    { state: 'captured', code: 402, limitSource: 'openrouter_key_limit' },
+  ],
+  [
+    'malformed JSON',
+    '{private secret',
+    { state: 'unavailable', reason: 'invalid_json' },
+  ],
+  [
+    'oversized body',
+    ' '.repeat(8193),
+    { state: 'unavailable', reason: 'body_too_large' },
+  ],
+  [
+    'non-object body',
+    '["private secret"]',
+    { state: 'unavailable', reason: 'missing_error_object' },
+  ],
+] as const)('bounds and sanitizes %s', async (_, body, detail) => {
+  const dir = await setup();
+  const response = new Response(body, {
+    status: 404,
+    headers: { 'content-type': 'application/json' },
+  });
+  await captureV020TransportOutcome(dir, row, async () => response);
+  expect((await rejection(dir)).detail).toMatchObject(detail);
+  expect(JSON.stringify(await rejection(dir))).not.toContain('private');
+  expect(await response.text()).toBe(body);
+  expect(await readClaims(dir)).toEqual([row]);
+});
+
+it('bounds a stalled JSON error read and preserves already-written status metadata', async () => {
+  const dir = await setup();
+  const response = new Response(
+    new ReadableStream({
+      start() {
+        /* intentionally never supplies a chunk */
+      },
+    }),
+    { status: 404, headers: { 'content-type': 'application/json' } },
+  );
+  const pending = captureV020TransportOutcome(dir, row, async () => response);
+  await vi.waitFor(async () =>
+    expect((await diagnostic(dir)).httpStatus).toBe(404),
+  );
+  await pending;
+  expect((await rejection(dir)).detail).toEqual({
+    state: 'unavailable',
+    reason: 'read_timed_out',
+  });
+  expect(response.bodyUsed).toBe(false);
+  void response.body!.cancel();
+});
+
+it('records a broken error body without losing the received HTTP status', async () => {
+  const dir = await setup();
+  const response = new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.error(new Error('private error'));
+      },
+    }),
+    { status: 404, headers: { 'content-type': 'application/json' } },
+  );
+  await captureV020TransportOutcome(dir, row, async () => response);
+  expect((await rejection(dir)).detail).toEqual({
+    state: 'unavailable',
+    reason: 'body_unreadable',
+  });
+  expect((await diagnostic(dir)).httpStatus).toBe(404);
+  expect(await readClaims(dir)).toEqual([row]);
+});
+
+it('bounds continuously supplied empty chunks without depending on timer callbacks', () => {
+  const child = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--input-type=module',
+      '-e',
+      `
+    import { readV020Rejection } from './scripts/evaluation-v020-rejection.ts';
+    const response = new Response(new ReadableStream({ pull(controller) {
+      controller.enqueue(new Uint8Array());
+    }}));
+    console.log(JSON.stringify(await readV020Rejection(response)));
+    void response.body.cancel();
+  `,
+    ],
+    { cwd: process.cwd(), encoding: 'utf8', timeout: 3000 },
+  );
+  expect(child.error).toBeUndefined();
+  expect(child.status).toBe(0);
+  expect(JSON.parse(child.stdout)).toEqual({
+    state: 'unavailable',
+    reason: 'read_timed_out',
+  });
+});
 
 it.each([503, 200])(
   'retains HTTP %i metadata without consuming JSON or storing provider secrets',
@@ -125,6 +335,23 @@ it.each([
     expect(await readClaims(dir)).toEqual([row]);
   },
 );
+
+it.each([
+  ['successful JSON', 200, 'application/json'],
+  ['HTML rejection', 404, 'text/html'],
+  ['SSE rejection', 404, 'text/event-stream'],
+] as const)('does not inspect a %s body', async (_, status, contentType) => {
+  const dir = await setup();
+  const response = new Response('private body', {
+    status,
+    headers: { 'content-type': contentType },
+  });
+  const clone = vi.spyOn(response, 'clone');
+  await captureV020TransportOutcome(dir, row, async () => response);
+  expect(clone).not.toHaveBeenCalled();
+  await expect(rejection(dir)).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await response.text()).toBe('private body');
+});
 
 it('records an SSE response before a later body read fails without reclassifying it as a fetch rejection', async () => {
   const dir = await setup();
