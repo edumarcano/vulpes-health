@@ -91,6 +91,62 @@ function withEvidence(id: 'luna-low' | 'luna-medium' = 'luna-medium') {
 }
 
 describe('catalog evaluation binding', () => {
+  it('keeps v2 capability evidence unavailable after the wire contract changes', () => {
+    const current = withEvidence('luna-low');
+    const oldEvidence = createEvaluationBinding('luna-low', {
+      capabilities: {
+        ...current.capabilities,
+        adapterVersion: 'openrouter-responses-v2',
+      },
+      privacy: current.privacy,
+    });
+    expect(assessEvaluationBinding(oldEvidence, true, '1')).toEqual({
+      state: 'unavailable',
+      reason: 'capability_evidence_mismatch',
+    });
+  });
+  it('omits an unadvertised parallel-call parameter while requiring endpoint parameter support', () => {
+    // All Luna, Haiku and Ember endpoints inspected 2026-12-05 omit
+    // parallel_tool_calls from supported_parameters. With require_parameters,
+    // an endpoint must support every requested LLM parameter.
+    const withTool: GenerationRequest = {
+      ...request,
+      tools: [
+        {
+          name: 'synthetic_read',
+          description: 'Synthetic read-only diagnostic.',
+          parameters: {
+            type: 'object',
+            properties: {},
+            additionalProperties: false,
+          },
+        },
+      ],
+    };
+    for (const id of Object.keys(evaluationCandidates) as Array<
+      keyof typeof evaluationCandidates
+    >) {
+      const binding = createEvaluationBinding(id);
+      const bytes = serializeEveryday(withTool, binding);
+      const body = JSON.parse(Buffer.from(bytes).toString());
+      expect(body.provider.require_parameters).toBe(true);
+      expect(body).not.toHaveProperty('parallel_tool_calls');
+      expect(() => assertEvaluationBody(binding, bytes)).not.toThrow();
+      for (const value of [false, true]) {
+        expect(() =>
+          assertEvaluationBody(
+            binding,
+            Buffer.from(
+              JSON.stringify({ ...body, parallel_tool_calls: value }),
+            ),
+          ),
+        ).toThrow('evaluation_request_mismatch');
+      }
+    }
+    expect(
+      JSON.parse(Buffer.from(serializeEveryday(withTool)).toString()),
+    ).not.toHaveProperty('parallel_tool_calls');
+  });
   it.each(
     Object.keys(evaluationCandidates) as Array<
       keyof typeof evaluationCandidates

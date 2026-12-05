@@ -3,7 +3,10 @@ import { once } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { renderSmokeReport, runSmoke } from '../../scripts/provider-smoke.js';
 import { matchesSyntheticAnswer } from '../../scripts/live-everyday.js';
-import { everydayTemplateVersion } from '../../server/config/everyday-versions.js';
+import {
+  everydayAdapterVersion,
+  everydayTemplateVersion,
+} from '../../server/config/everyday-versions.js';
 
 const canary = 'synthetic-credential-canary-not-a-real-key';
 async function cli(args: string[], liveSwitch = 'false') {
@@ -132,6 +135,7 @@ describe('real provider-smoke CLI', () => {
           ...actual,
           everydayCapabilityEvidence: {
             ...actual.everydayCapabilityEvidence,
+            adapterVersion: everydayAdapterVersion,
             templateVersion: everydayTemplateVersion,
           },
         };

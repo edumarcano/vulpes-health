@@ -126,7 +126,6 @@ it.each(['haiku-low', 'haiku-medium', 'ember-low', 'ember-medium'] as const)(
       reasoning: binding.config.reasoning,
       max_output_tokens: 3072,
       store: false,
-      parallel_tool_calls: false,
       plugins: [],
     });
     expect(() => assertEvaluationBody(binding, bytes)).not.toThrow();

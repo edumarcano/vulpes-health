@@ -41,6 +41,8 @@ Every actual continuation counts toward the limit. There is no automatic transpo
 
 Before a new batch, recheck [OpenRouter privacy](https://openrouter.ai/settings/privacy), [data collection](https://openrouter.ai/docs/guides/privacy/data-collection), [ZDR](https://openrouter.ai/docs/guides/features/zdr), account access, current rates and the remaining key and app budgets. ZDR does not remove the documented screening and flagged-content exception. Keep input and output logging and external broadcasts off. Do not change workspace-wide settings without assessing the effect on other keys.
 
+For a scope excluding Safety Retention, intersect the current [ZDR endpoint list](https://openrouter.ai/api/v1/endpoints/zdr) (`safety_retention: false`, active status) with the exact model, provider restrictions, advertised request parameters and verified price bounds. An account-filtered model listing or owner-confirmed privacy setting alone does not establish that this intersection has a route. An empty intersection makes the candidate unavailable; stop before dispatch. Refresh version-bound capability evidence after a wire-contract change and preserve older evidence under its original version.
+
 Use synthetic data and the dedicated capped key. Keep credentials in the ignored local verification file or a protected environment, never in chat, arguments, screenshots, Git or a `VITE_` variable. A new payment, cap increase or privacy-scope change needs separate approval. If a dashboard control has moved or is missing, investigate before proceeding.
 
 ## Running an approved batch
