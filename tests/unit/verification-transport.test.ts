@@ -106,7 +106,10 @@ describe('verification transport', () => {
       };
       return value;
     };
-    vi.doMock('../../server/config/models.js', () => ({
+    vi.doMock('../../server/config/models.js', async (importOriginal) => ({
+      ...(await importOriginal<
+        typeof import('../../server/config/models.js')
+      >()),
       models: {
         everyday: {
           modelId: 'synthetic-model',

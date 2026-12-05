@@ -173,6 +173,28 @@ describe('catalog evaluation binding', () => {
       const body = JSON.parse(
         Buffer.from(serializeEveryday(request, binding)).toString(),
       );
+      if (binding.config.price.status !== 'verified') {
+        expect(body.provider).not.toHaveProperty('max_price');
+        expect(assessEvaluationBinding(binding, true, '6')).toEqual({
+          state: 'unavailable',
+          reason: 'price_unverified',
+        });
+        expect(() =>
+          assertEvaluationBody(
+            binding,
+            Buffer.from(
+              JSON.stringify({
+                ...body,
+                provider: {
+                  ...body.provider,
+                  max_price: { prompt: '0.20', completion: '1.00' },
+                },
+              }),
+            ),
+          ),
+        ).toThrow('evaluation_request_mismatch');
+        return;
+      }
       expect(publishedMaxPrice.safeParse(body.provider.max_price).success).toBe(
         true,
       );

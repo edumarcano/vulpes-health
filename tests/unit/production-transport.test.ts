@@ -127,7 +127,10 @@ describe('production Luna wiring', () => {
     expect(send).not.toHaveBeenCalled();
   });
   it('sends exact bytes to the fixed endpoint and rechecks the switch without retry', async () => {
-    vi.doMock('../../server/config/models.js', () => ({
+    vi.doMock('../../server/config/models.js', async (importOriginal) => ({
+      ...(await importOriginal<
+        typeof import('../../server/config/models.js')
+      >()),
       getRoleAvailability: (_role: string, enabled: boolean) => ({
         state: enabled ? 'available' : 'unavailable',
       }),

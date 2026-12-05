@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { HashSchema, ISOInstantSchema } from '../../shared/primitives.js';
-import { evaluationCandidates, type EvaluationCandidateId } from './models.js';
+import {
+  evaluationCandidates,
+  evaluationGoogleRetentionScope,
+  type EvaluationCandidateId,
+} from './models.js';
 import {
   everydayAdapterVersion,
   everydayTemplateVersion,
@@ -14,8 +18,7 @@ import {
   priceFingerprint,
 } from '../ai/live-preflight.js';
 
-export const EvaluationPrivacyEvidenceSchema = z.strictObject({
-  version: z.literal(1),
+const privacyFields = {
   provider: z.literal('openrouter'),
   model: z.string().min(1),
   effort: z.enum(['low', 'medium', 'high']),
@@ -23,6 +26,10 @@ export const EvaluationPrivacyEvidenceSchema = z.strictObject({
   policyHash: HashSchema,
   checkedAt: ISOInstantSchema,
   sourceURL: z.url(),
+};
+const strictPrivacyEvidence = z.strictObject({
+  ...privacyFields,
+  version: z.literal(1),
   safetyRetention: z.literal('excluded'),
   guard: z.discriminatedUnion('kind', [
     z.strictObject({
@@ -36,6 +43,37 @@ export const EvaluationPrivacyEvidenceSchema = z.strictObject({
     }),
   ]),
 });
+const googlePrivacyEvidence = z
+  .strictObject({
+    ...privacyFields,
+    version: z.literal(2),
+    safetyRetention: z.literal('google_vertex_accepted'),
+    ownerApproval: z.strictObject({
+      approvedAt: ISOInstantSchema,
+      evidenceHash: HashSchema,
+    }),
+    guard: z.strictObject({
+      kind: z.literal('endpoint_allowlist'),
+      endpoints: z.tuple([z.literal(evaluationGoogleRetentionScope.endpoint)]),
+      // Public endpoint listings and /key do not establish effective account policy.
+      accountSettingsEvidenceHash: HashSchema,
+    }),
+  })
+  .refine(
+    (evidence) =>
+      evaluationGoogleRetentionScope.candidates.some(
+        (id) =>
+          evaluationCandidates[id].modelId === evidence.model &&
+          evaluationCandidates[id].reasoning.effort === evidence.effort,
+      ) &&
+      Date.parse(evidence.checkedAt) >=
+        Date.parse(evidence.ownerApproval.approvedAt),
+    { message: 'google_retention_approval_mismatch' },
+  );
+export const EvaluationPrivacyEvidenceSchema = z.union([
+  strictPrivacyEvidence,
+  googlePrivacyEvidence,
+]);
 
 function hash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
