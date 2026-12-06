@@ -67,7 +67,7 @@ function withEvidence(id: 'luna-low' | 'luna-medium' = 'luna-medium') {
       templateVersion: binding.templateVersion,
       priceId: binding.config.price.id,
       priceHash: binding.priceHash,
-      inputBoundTokens: 12000,
+      inputBoundTokens: binding.config.maxInputTokens,
       outputBoundTokens: 3072,
       streaming: true,
       tools: true,
@@ -91,6 +91,17 @@ function withEvidence(id: 'luna-low' | 'luna-medium' = 'luna-medium') {
 }
 
 describe('catalog evaluation binding', () => {
+  it('rejects capability evidence bound to the former 12k evaluation envelope', () => {
+    const current = withEvidence('luna-low');
+    const priorBound = createEvaluationBinding('luna-low', {
+      capabilities: { ...current.capabilities, inputBoundTokens: 12000 },
+      privacy: current.privacy,
+    });
+    expect(assessEvaluationBinding(priorBound, true, '1')).toEqual({
+      state: 'unavailable',
+      reason: 'capability_evidence_mismatch',
+    });
+  });
   it('keeps v2 capability evidence unavailable after the wire contract changes', () => {
     const current = withEvidence('luna-low');
     const oldEvidence = createEvaluationBinding('luna-low', {

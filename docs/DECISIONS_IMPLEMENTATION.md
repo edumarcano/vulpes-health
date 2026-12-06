@@ -1,5 +1,9 @@
 # Implementation decisions
 
+## Approved evaluation input bound (2026-12-06)
+
+The owner approved a 20,000 input bound and matching price reservation bound for evaluation-only Luna low and Haiku low. Captured requests with the full tool catalog needed up to 16,703 bytes; the former 12,000 bound removed tools in 19 of 44 generations. Production and the other candidates retain their existing bounds. Output ceilings, rates, routes and activation authority are unchanged; capability and price fingerprints must be refreshed before dispatch. The conservative maximum is $0.0132792 per request, or $0.0531168 for four requests. New independent batches remain subject to the approved shared spending ceiling and stop rules; this parameter change is not live quality evidence or final model selection.
+
 ## Evaluation questions and advertised tool semantics (2026-12-05)
 
 The renewed initial comparison's original failures remain immutable. New suite v4 makes four previously implicit requirements explicit without changing numerical oracles, case membership, repetitions, held-out cases or critical gates. It is opt-in; earlier approval hashes cannot authorize it.

@@ -180,7 +180,8 @@ export const evaluationCandidates = freezeEvaluationCatalog(
   structuredClone({
     'luna-low': {
       ...models.everyday,
-      price: evaluationPrice,
+      maxInputTokens: 20000,
+      price: { ...evaluationPrice, inputBoundTokens: 20000 },
       enabledByDefault: false,
       evaluationOnly: true,
       evaluationProviders: ['azure'],
@@ -196,12 +197,14 @@ export const evaluationCandidates = freezeEvaluationCatalog(
     'haiku-low': {
       ...models.everyday,
       modelId: 'anthropic/claude-haiku-5.5',
+      maxInputTokens: 20000,
       enabledByDefault: false,
       evaluationOnly: true,
       evaluationProviders: ['google-vertex/global', 'amazon-bedrock'],
       price: {
         ...evaluationPrice,
         id: 'openrouter-haiku-5.5-20261117-conservative',
+        inputBoundTokens: 20000,
         sourceURL:
           'https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endpoints',
       },
