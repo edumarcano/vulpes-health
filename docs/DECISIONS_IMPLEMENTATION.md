@@ -1,5 +1,11 @@
 # Implementation decisions
 
+## Streamed tool arguments and terminal claim accounting (2026-12-06)
+
+The first Ember-low batch on `791ca9f` stopped after four turns and 14 reported requests. Its final response streamed spaced JSON arguments and supplied compact JSON in the terminal event. The adapter's raw-string comparison rejected equivalent arguments. Responses v5 compares parsed arguments with strict deep equality: object key order and whitespace are insignificant, while changed values, types and array order still fail. Invalid JSON, duplicate call IDs and unmatched stream fragments retain their existing rejection paths. The exact saved response passes an offline replay through the repaired adapter; no paid request was replayed and the failed batch remains closed.
+
+Evaluation claims now reconcile completed, failed, cancelled or interrupted steps only when the request hash matches, the database records a reported charge, and the settled reservation has the identical known amount. Estimated, pending, mismatched and exceeded records remain unresolved. A failed answer does not imply an unknown bill, and financial settlement does not convert that answer to a pass. See [diagnostic evidence](evidence/v0.2.0/m5-streamed-arguments.md).
+
 ## Five-configuration comparison and evaluation pricing allowance (2026-12-06)
 
 The owner approved fresh initial comparisons of Luna low, Haiku low/medium and Ember low/medium with a common 32,000 input bound and 3,072 output tokens. Production and the unselected Luna medium declaration retain their existing bounds. Actual suite-v4 captures needed up to 25,446 bytes with the full tool catalog restored; the common evaluation bound reduces the observed premature tool-removal confound without asserting that every future conversation fits. The four-request, six-tool and 210-second limits remain unchanged. Earlier results, failed batches and financial reservations remain immutable.

@@ -471,4 +471,73 @@ describe('Everyday Responses wire adapter', () => {
       await expect(events(bytes)).rejects.toThrow();
     },
   );
+  it.each([
+    [
+      '{ "metrics": ["weight"], "limit": 2 }',
+      '{"metrics":["weight"],"limit":2}',
+    ],
+    [
+      '{"limit":2,"nested":{"a":1,"b":true}}',
+      '{"nested":{"b":true,"a":1},"limit":2}',
+    ],
+  ])(
+    'accepts equivalent streamed and terminal JSON arguments',
+    async (streamed, terminal) => {
+      const bytes = Buffer.concat([
+        Buffer.from(
+          'data: ' +
+            JSON.stringify({
+              type: 'response.function_call_arguments.delta',
+              item_id: 'item',
+              delta: streamed,
+            }) +
+            '\n\n',
+        ),
+        responseFrame([
+          {
+            type: 'function_call',
+            id: 'item',
+            call_id: 'call',
+            name: 'list_metrics',
+            arguments: terminal,
+          },
+        ]),
+      ]);
+      const result = await events(bytes);
+      expect(result.find((event) => event.type === 'tool.call')).toMatchObject({
+        call: { arguments: JSON.parse(terminal) },
+      });
+    },
+  );
+  it.each([
+    ['{"limit":2}', '{"limit":3}'],
+    ['{"limit":2}', '{"limit":"2"}'],
+    ['{"metrics":["weight","muscle"]}', '{"metrics":["muscle","weight"]}'],
+    ['{broken', '{"limit":2}'],
+  ])(
+    'rejects changed or invalid streamed JSON arguments',
+    async (streamed, terminal) => {
+      const bytes = Buffer.concat([
+        Buffer.from(
+          'data: ' +
+            JSON.stringify({
+              type: 'response.function_call_arguments.delta',
+              item_id: 'item',
+              delta: streamed,
+            }) +
+            '\n\n',
+        ),
+        responseFrame([
+          {
+            type: 'function_call',
+            id: 'item',
+            call_id: 'call',
+            name: 'list_metrics',
+            arguments: terminal,
+          },
+        ]),
+      ]);
+      await expect(events(bytes)).rejects.toThrow();
+    },
+  );
 });

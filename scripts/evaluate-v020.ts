@@ -404,7 +404,7 @@ export async function captureV020TransportOutcome(
   }
   return response;
 }
-async function reconcileClaims(
+export async function reconcileClaims(
   directory: string,
   context: import('../server/auth/session.js').AuthContext,
 ) {
@@ -412,7 +412,9 @@ async function reconcileClaims(
     if (row.claim.status === 'settled') continue;
     const step = await context.db
       .from('ai_steps')
-      .select('status,cost_status,cost_bound_state,request_body_hash')
+      .select(
+        'status,cost_status,cost_bound_state,request_body_hash,cost:cost_usd::text',
+      )
       .eq('user_id', context.userId)
       .eq('id', row.stepId)
       .eq('run_id', row.runId)
@@ -426,10 +428,27 @@ async function reconcileClaims(
     )
       continue;
     if (
-      step.data.status === 'completed' &&
-      ['reported', 'estimated'].includes(step.data.cost_status) &&
+      ['completed', 'failed', 'cancelled', 'interrupted'].includes(
+        step.data.status,
+      ) &&
+      step.data.cost_status === 'reported' &&
+      step.data.cost !== null &&
       step.data.cost_bound_state !== 'exceeded'
     ) {
+      const reservation = await context.db
+        .from('usage_reservations')
+        .select('status,knownCost:known_cost_usd::text')
+        .eq('user_id', context.userId)
+        .eq('step_id', row.stepId)
+        .eq('run_id', row.runId)
+        .maybeSingle();
+      if (
+        reservation.error ||
+        reservation.data?.status !== 'settled' ||
+        reservation.data.knownCost === null ||
+        !new Decimal(reservation.data.knownCost).equals(step.data.cost)
+      )
+        continue;
       row.claim.status = 'settled';
       await replace(join(directory, row.claim.claimId + '.json'), row);
     }

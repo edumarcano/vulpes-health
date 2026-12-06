@@ -1,6 +1,6 @@
 # Five-configuration comparison preparation
 
-The owner approved this fresh initial matrix on December 6. Implementation and verification are in progress; no application-path paid result from these new batches is claimed. Earlier failed batches remain closed. The one-request Ember diagnostic establishes Responses connectivity and a reported $0.0000285 charge, not application quality or cache-write pricing.
+The owner approved this initial matrix on December 6. Ember low subsequently ran four turns on `791ca9f` and stopped with a blocked batch; see [diagnostic results and stream repair](m5-streamed-arguments.md). The other four configurations await corrected-source verification. Earlier failed batches remain closed. The separate one-request Ember diagnostic establishes Responses connectivity and a reported $0.0000285 charge, not application quality or cache-write pricing.
 
 | Configuration | Exact model | Route | Input bound | Output bound | Initial turns |
 | --- | --- | --- | ---: | ---: | ---: |

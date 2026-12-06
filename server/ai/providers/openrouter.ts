@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Decimal } from 'decimal.js';
+import { isDeepStrictEqual } from 'node:util';
 import { models } from '../../config/models.js';
 import { everydayAdapterVersion } from '../../config/everyday-versions.js';
 import {
@@ -239,7 +240,10 @@ export class OpenRouterResponsesAdapter implements GenerationAdapter {
             if (
               seen.has(call.call_id) ||
               (argumentsById.has(call.id) &&
-                argumentsById.get(call.id) !== call.arguments)
+                !isDeepStrictEqual(
+                  JSON.parse(argumentsById.get(call.id)!),
+                  JSON.parse(call.arguments),
+                ))
             )
               throw new Error('invalid_tool_call');
             seen.add(call.call_id);
