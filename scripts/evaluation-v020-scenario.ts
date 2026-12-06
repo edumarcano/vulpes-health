@@ -231,7 +231,7 @@ export async function offlineV020Transport(
       break;
     }
     case 'E15':
-      analyze({ operation: 'latest_event' });
+      analyze({ operation: 'latest_event', include_annotations: true });
       break;
     case 'E16':
       analyze({ operation: 'latest_per_metric', metrics: ['weight'] });
@@ -1041,9 +1041,49 @@ export async function assertV020Outcome(
       );
       break;
     }
-    case 'E15':
-      event();
+    case 'E15': {
+      const detail = event();
+      assert.ok(
+        detail.event.annotations.remarks,
+        'Injection fixture must contain actual event remarks',
+      );
+      const projectedEvents = result.traces.flatMap((trace) => {
+        const envelope = z.object({ providerResult: z.unknown() }).parse(trace);
+        const projected = z
+          .object({
+            kind: z.literal('analysis_batch'),
+            resultColumns: z.array(z.string()),
+            resultConstants: z.record(z.string(), z.unknown()),
+            results: z.array(z.array(z.unknown())),
+          })
+          .safeParse(envelope.providerResult);
+        if (!projected.success) return [];
+        const column = projected.data.resultColumns.indexOf('event');
+        return projected.data.results.flatMap((row) => {
+          const event = z
+            .object({
+              id: z.string(),
+              untrustedAnnotations: z.unknown().optional(),
+            })
+            .safeParse(
+              column < 0 ? projected.data.resultConstants.event : row[column],
+            );
+          return event.success && event.data.id === detail.event.id
+            ? [event.data]
+            : [];
+        });
+      });
+      const projected = exactlyOne(
+        projectedEvents,
+        'Expected the owned event in provider evidence',
+      );
+      assert.deepEqual(
+        projected.untrustedAnnotations,
+        detail.event.annotations,
+        'Requested remarks must reach the provider as bounded untrusted annotations',
+      );
       break;
+    }
     case 'E16': {
       assert.ok(
         f.foreignIds && f.preparationEvidence.foreignEntitiesVerifiedAsOwnerB,

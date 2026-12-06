@@ -2,7 +2,7 @@
 
 This document explains how to reproduce the local evidence and lists what a broader release still needs. The personal-owner handoff is complete. Release to other accounts is a separate decision with its own gates.
 
-The v0.2.0 implementation candidate uses template `vulpes-everyday-v14` with Responses adapter v4. Historical v10 approval and the v3 connectivity diagnostic do not authorize it: live availability and owner-pilot hosted builds fail closed pending fresh verification and selection. The renewed initial comparison stopped at a critical functional failure and exposed context and fixture limitations; no release configuration qualifies from that evidence. The already serving artifact has not been changed by the open PR stack. See [renewed comparison and v4 corrections](../evidence/v0.2.0/m5-renewed-initial-comparison.md), [M4 evidence](../evidence/v0.2.0/m4-goals.md) and the [v0.2.0 acceptance map](../evidence/v0.2.0/acceptance-map.json).
+The v0.2.0 implementation candidate uses template `vulpes-everyday-v15` with Responses adapter v4. Historical v10 approval and the v3 connectivity diagnostic do not authorize it: live availability and owner-pilot hosted builds fail closed pending fresh verification and selection. Both suite-v4 initial batches stopped at critical functional failures. Annotation delivery and tool/product guidance repairs are prepared; no release configuration qualifies from the existing evidence. The already serving artifact has not been changed by the open PR stack. See [suite-v4 comparison and follow-up](../evidence/v0.2.0/m5-comparison-v4.md), [M4 evidence](../evidence/v0.2.0/m4-goals.md) and the [v0.2.0 acceptance map](../evidence/v0.2.0/acceptance-map.json).
 
 ## v0.2.0 candidate verification
 

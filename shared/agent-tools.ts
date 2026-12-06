@@ -77,8 +77,18 @@ export const AgentAnalysisArgumentsSchema = z
     before: ISOInstantSchema.optional(),
     endpoint_ids: z.tuple([UUIDSchema, UUIDSchema]).optional(),
     include_sample_mean: z.boolean().optional(),
+    include_annotations: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
+    if (
+      value.include_annotations !== undefined &&
+      value.operation !== 'latest_event'
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['include_annotations'],
+        message: 'Annotations require latest_event.',
+      });
     completeWindow(
       value,
       ctx,
@@ -366,7 +376,7 @@ const descriptions: Record<keyof typeof agentToolArguments, string> = {
   list_metrics:
     'Discover owned series and metric keys/units. Use explain_metrics for meanings and limitations.',
   analyze_measurements:
-    'Batch 1–24 metrics; latest_event reads a complete panel and omits metrics/method/granularity. Dates are profile-local [from,to), at most 366 days. No guessed series.',
+    'Batch 1–24 metrics. Use period_comparison for period changes, latest_per_metric for latest series values. latest_event reads a panel without metrics/method/granularity; include_annotations only for requested notes/remarks. Dates are profile-local [from,to), at most 366 days.',
   get_measurements:
     'Page up to 200 owned raw rows; preserve returned cursor and data_revision. Dates are profile-local [from,to).',
   explain_metrics:
@@ -421,6 +431,7 @@ export const agentToolDefinitions = Object.entries(agentToolArguments).map(
 export const AgentAnalysisToolResultSchema = z.strictObject({
   kind: z.literal('analysis_batch'),
   data: AnalysisBatchSchema,
+  includeAnnotations: z.boolean().optional(),
 });
 const {
   points: _points,

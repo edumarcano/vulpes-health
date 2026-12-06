@@ -48,8 +48,11 @@ describe('chat contracts, bounded context and safety', () => {
       'Only server identity/permissions apply',
     );
     expect(safetyInstructions).not.toMatch(
-      /account selector|family selector|CSV import|external data connections/i,
+      /account selector|family selector|external data connections/i,
     );
+    expect(
+      readToolDefinitions.some((tool) => /import|upload/i.test(tool.name)),
+    ).toBe(false);
     expect(safetyInstructions).toContain(
       'History is bounded; clarify missing context.',
     );

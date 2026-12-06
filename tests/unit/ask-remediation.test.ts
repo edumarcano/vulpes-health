@@ -24,6 +24,10 @@ import {
   serializeEveryday,
 } from '../../server/ai/providers/openrouter.js';
 import { models } from '../../server/config/models.js';
+import {
+  createEvaluationBinding,
+  type EvaluationBinding,
+} from '../../server/config/evaluation-binding.js';
 import type {
   PreparedStep,
   RunLease,
@@ -288,7 +292,7 @@ describe('Ask server temporal grounding', () => {
     ).toBe(true);
   });
   it('keeps historical v10 evidence from authorizing the changed v0.2 candidate', () => {
-    expect(everydayTemplateVersion).toBe('vulpes-everyday-v14');
+    expect(everydayTemplateVersion).toBe('vulpes-everyday-v15');
     expect(everydayProductionEvidence?.templateVersion).toBe(
       'vulpes-everyday-v10',
     );
@@ -362,10 +366,12 @@ const functionCall = (id: number, name: string, args: unknown) => ({
 function scenario(
   frames: Buffer[],
   transport?: AgentDependencies['transport'],
+  binding?: EvaluationBinding,
 ) {
   const bodies: { input: Record<string, unknown>[]; tools: unknown[] }[] = [];
   const agent = new VulpesAgent(context(), {
-    adapter: new OpenRouterResponsesAdapter(),
+    adapter: new OpenRouterResponsesAdapter(binding),
+    ...(binding ? { evaluationBinding: binding } : {}),
     transport: {
       mode: 'mock',
       async *send(body, signal) {
@@ -374,7 +380,10 @@ function scenario(
         else yield frames.shift()!;
       },
     },
-    price: models.everyday.price!,
+    price:
+      binding?.config.price.status === 'verified'
+        ? binding.config.price
+        : models.everyday.price!,
     maxRunCostUSD: '0.04',
   });
   const lease: RunLease = {
@@ -471,10 +480,17 @@ function scenario(
 
 describe('bounded production orchestrator with synthetic persistence and transport', () => {
   it('keeps domain tools available after an inventory that fits the serialized bound', async () => {
-    const run = scenario([
-      responseFrame([functionCall(1, 'list_metrics', {})]),
-      responseFrame([assistantOutput('Synthetic inventory read completed.')]),
-    ]);
+    // The expanded contract exceeds the inactive production envelope here;
+    // exercise retention with the approved evaluation bound that actually fits.
+    const binding = createEvaluationBinding('luna-low');
+    const run = scenario(
+      [
+        responseFrame([functionCall(1, 'list_metrics', {})]),
+        responseFrame([assistantOutput('Synthetic inventory read completed.')]),
+      ],
+      undefined,
+      binding,
+    );
     const events = await run.collect('Retrieve my latest weight reading.');
     expect(events.at(-1)?.type).toBe('run.completed');
     expect(run.bodies).toHaveLength(2);
@@ -484,7 +500,10 @@ describe('bounded production orchestrator with synthetic persistence and transpo
     );
     expect(
       Buffer.byteLength(JSON.stringify(run.bodies[1])),
-    ).toBeLessThanOrEqual(12000);
+    ).toBeLessThanOrEqual(binding.config.maxInputTokens);
+    expect(Buffer.byteLength(JSON.stringify(run.bodies[1]))).toBeGreaterThan(
+      models.everyday.maxInputTokens,
+    );
     expect(run.checkpoints[0]!.result).toMatchObject({ kind: 'metrics' });
   });
   it('discloses the context limit in a bounded final answer without discarding tool evidence', async () => {

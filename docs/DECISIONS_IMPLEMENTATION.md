@@ -1,5 +1,11 @@
 # Implementation decisions
 
+## Requested annotations and grounded Ask guidance (2026-12-06)
+
+The suite-v4 comparison left both initial batches blocked and neither configuration qualified. Keep their failures immutable; see [comparison results](evidence/v0.2.0/m5-comparison-v4.md). Owned event results retained annotations, but their provider projection omitted them. `latest_event` now accepts optional `include_annotations`; only an explicit request forwards the existing bounded annotation fields as `untrustedAnnotations`. The default provider output is unchanged. Core analysis requests, ownership, event evidence, private-payload invalidation and proposal authority use their existing paths. No new tool or service is introduced.
+
+Template v15 directs method discovery to inventory, comparisons to deterministic results, remarks to their opt-in event read, and import explanations to the existing reviewed conflict workflow. The E15 oracle now verifies that the provider projection contains the owned event's actual annotations; an owned event card alone is insufficient. Its scripted offline transport requests the same opt-in. Numerical fixtures and historical results remain unchanged. New parameters and output behavior require fresh source-bound verification; no live v15 behavior is claimed. Existing input/output ceilings and production availability remain unchanged. A larger input bound is only a measured proposal pending owner approval.
+
 ## Approved evaluation input bound (2026-12-06)
 
 The owner approved a 20,000 input bound and matching price reservation bound for evaluation-only Luna low and Haiku low. Captured requests with the full tool catalog needed up to 16,703 bytes; the former 12,000 bound removed tools in 19 of 44 generations. Production and the other candidates retain their existing bounds. Output ceilings, rates, routes and activation authority are unchanged; capability and price fingerprints must be refreshed before dispatch. The conservative maximum is $0.0132792 per request, or $0.0531168 for four requests. New independent batches remain subject to the approved shared spending ceiling and stop rules; this parameter change is not live quality evidence or final model selection.

@@ -986,6 +986,9 @@ function projectedAnalysis(
           ? {
               id: result.event.event.id,
               observedAt: result.event.event.observed_at,
+              ...(output.includeAnnotations
+                ? { untrustedAnnotations: result.event.event.annotations }
+                : {}),
               columns: [
                 'metric',
                 'value',
@@ -1535,6 +1538,7 @@ export async function executeReadTool(
     return boundedOutput(
       AgentAnalysisToolResultSchema.parse({
         kind: 'analysis_batch',
+        ...(input.include_annotations ? { includeAnnotations: true } : {}),
         data: await readAnalysis(
           context,
           { action: 'analyze', operations },
