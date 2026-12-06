@@ -2,6 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalSupabase } from '../helpers/local-supabase.js';
 import { localStatus } from '../../scripts/local-database.js';
@@ -29,6 +32,7 @@ import {
   mutateMeasurement,
 } from '../../server/services/measurements.js';
 import { getSettings, updateSettings } from '../../server/services/settings.js';
+import { reconcileClaims } from '../../scripts/evaluate-v020.js';
 
 let db: LocalSupabase;
 let app: string;
@@ -182,6 +186,57 @@ afterEach(async () => {
 });
 
 describe('persistent run and accounting transactions', () => {
+  it('reconciles owned evaluation claims while reservations remain service-only', async () => {
+    const ledger = service();
+    const lease = await admit(ledger);
+    const step = await ledger.prepare(lease, stepInput());
+    await ledger.authorize(step);
+    await ledger.settle(
+      step,
+      normalizeUsage({ reportedCostUSD: '0', rawUsage: null }),
+      'completed',
+    );
+    const denied = await a.db
+      .from('usage_reservations')
+      .select('status')
+      .eq('step_id', step.id);
+    expect(denied.error?.code).toBe('42501');
+    const directory = await mkdtemp(join(tmpdir(), 'vulpes-owned-claim-'));
+    try {
+      const claimId = requestHash('synthetic evaluation claim');
+      const file = join(directory, claimId + '.json');
+      await writeFile(
+        file,
+        JSON.stringify({
+          runId: lease.runId,
+          stepId: step.id,
+          claim: {
+            claimId,
+            manifestHash: requestHash('synthetic manifest'),
+            attemptId: requestHash('synthetic attempt'),
+            requestOrdinal: 1,
+            requestHash: step.bodyHash,
+            claimedAt: new Date().toISOString(),
+            maximumUSD: '0.02',
+            status: 'claimed',
+          },
+        }),
+      );
+      // A different authenticated owner must not reconcile this service row.
+      await reconcileClaims(directory, b);
+      expect(JSON.parse(await readFile(file, 'utf8')).claim.status).toBe(
+        'claimed',
+      );
+      await reconcileClaims(directory, a);
+      expect(JSON.parse(await readFile(file, 'utf8')).claim.status).toBe(
+        'settled',
+      );
+    } finally {
+      expect(resolve(directory).startsWith(resolve(tmpdir()) + sep)).toBe(true);
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('settles terminal usage once when the agent rejects a reasoning-only response', async () => {
     const send = vi.fn(async function* () {
       yield Buffer.from(

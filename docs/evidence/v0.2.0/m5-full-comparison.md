@@ -1,6 +1,6 @@
 # Five-configuration comparison preparation
 
-The owner approved this initial matrix on December 6. Ember low subsequently ran four turns on `791ca9f` and stopped with a blocked batch; see [diagnostic results and stream repair](m5-streamed-arguments.md). The other four configurations await corrected-source verification. Earlier failed batches remain closed. The separate one-request Ember diagnostic establishes Responses connectivity and a reported $0.0000285 charge, not application quality or cache-write pricing.
+The owner approved this initial matrix on December 6. Ember low ran four turns on `791ca9f` and stopped with a blocked batch. Ember medium subsequently stopped in its first turn on `12ad09d` because the harness could not verify a service-owned reservation; the global paid stop is active. See [diagnostic results and repairs](m5-streamed-arguments.md). Haiku medium, Haiku low and Luna low remain unstarted in this matrix. Earlier failed batches remain closed. The separate one-request Ember diagnostic establishes Responses connectivity and a reported $0.0000285 charge, not application quality or cache-write pricing.
 
 | Configuration | Exact model | Route | Input bound | Output bound | Initial turns |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -10,7 +10,7 @@ The owner approved this initial matrix on December 6. Ember low subsequently ran
 | Ember low | `meta/muse-ember` | Google Vertex only | 32,000 | 3,072 | 22 |
 | Ember medium | `meta/muse-ember` | Google Vertex only | 32,000 | 3,072 | 22 |
 
-All requests use template v15, Responses adapter v4, no provider fallback and the existing four-request/six-tool/210-second envelope. Google Vertex Safety Retention is covered by the owner's existing approval and account-setting evidence. Production parameters and availability are unchanged.
+All configurations use template v15, no provider fallback and the existing four-request/six-tool/210-second envelope. Ember low used Responses adapter v4; Ember medium used the repaired v5 parser. Google Vertex Safety Retention is covered by the owner's existing approval and account-setting evidence. Production parameters and availability are unchanged.
 
 The original v4 fixture, independent numeric oracles, critical gates and human-review rubric remain authoritative. Each candidate has 22 available initial turns. E11 remains required and blocked for missing manufacturer evidence; its variants are not dispatched or relabelled as passed. Later repetitions and held-out verification follow the model-selection checkpoint; this initial matrix does not authorize production selection or activation.
 

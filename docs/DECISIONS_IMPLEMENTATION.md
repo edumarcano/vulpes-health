@@ -1,5 +1,11 @@
 # Implementation decisions
 
+## Service-owned evaluation claim verification (2026-12-06)
+
+Evaluation reconciliation keeps the authenticated owner-scoped step lookup, then reads the matching reservation through the existing service client with explicit owner, run and step filters. Reservation tables remain inaccessible to authenticated users; no grants or policies change. The previous user-client reservation lookup silently left fully reported claims unresolved. A real local database proof reproduces that denial, verifies the repaired settlement and rejects reconciliation by another owner. A permanent integration case covers the same permission boundary.
+
+The first Ember-medium turn on `12ad09d` reached one provider POST, reporting $0.000516364. Its continuation was denied by the unresolved claim before fetch. The database had already authorized that generation and retained $0.0192192; its pending state and original files remain unchanged. Request ordinals now advance only after claim admission, correcting the original report's count of two. The global paid stop remains active; a source repair does not authorize another send or release a reservation. See [diagnostic evidence](evidence/v0.2.0/m5-streamed-arguments.md#claim-access-regression).
+
 ## Streamed tool arguments and terminal claim accounting (2026-12-06)
 
 The first Ember-low batch on `791ca9f` stopped after four turns and 14 reported requests. Its final response streamed spaced JSON arguments and supplied compact JSON in the terminal event. The adapter's raw-string comparison rejected equivalent arguments. Responses v5 compares parsed arguments with strict deep equality: object key order and whitespace are insignificant, while changed values, types and array order still fail. Invalid JSON, duplicate call IDs and unmatched stream fragments retain their existing rejection paths. The exact saved response passes an offline replay through the repaired adapter; no paid request was replayed and the failed batch remains closed.

@@ -48,6 +48,7 @@ import {
 } from '../server/ai/tools.js';
 import { stepReservation } from '../server/ai/ledger/pricing.js';
 import { readV020Rejection } from './evaluation-v020-rejection.js';
+import { administrativeClient } from '../server/db/administrative.js';
 
 const legacySlotCandidates = {
   baseline: 'luna-low',
@@ -435,7 +436,9 @@ export async function reconcileClaims(
       step.data.cost !== null &&
       step.data.cost_bound_state !== 'exceeded'
     ) {
-      const reservation = await context.db
+      // Reservation rows are service-owned. Keep the owner-scoped step read
+      // above, then verify its reservation through the existing operator client.
+      const reservation = await administrativeClient()
         .from('usage_reservations')
         .select('status,knownCost:known_cost_usd::text')
         .eq('user_id', context.userId)
@@ -600,12 +603,13 @@ async function evaluateAttempt(input: {
     if (step.error || !step.data) throw new Error('request_capture_required');
     const claim = await persistV020Claim(claimsDir, manifest, {
       attemptId: attempt.attemptId,
-      requestOrdinal: ++requestOrdinal,
+      requestOrdinal: requestOrdinal + 1,
       requestHash,
       runId,
       stepId: step.data.id,
       now: new Date().toISOString(),
     });
+    requestOrdinal++;
     sent.push(body);
     return captureV020TransportOutcome(claimsDir, claim, () =>
       fetch(url, options),

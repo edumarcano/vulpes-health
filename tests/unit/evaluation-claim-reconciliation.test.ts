@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -6,6 +6,11 @@ import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../server/auth/session.js';
 import { reconcileClaims } from '../../scripts/evaluate-v020.js';
 
+const ledgerAdmin = vi.hoisted(() => ({ from: vi.fn() }));
+vi.mock('../../server/db/administrative.js', () => ({
+  administrativeClient: () => ledgerAdmin,
+}));
+beforeEach(() => vi.clearAllMocks());
 const directories: string[] = [];
 afterEach(async () => {
   for (const directory of directories.splice(0)) {
@@ -21,11 +26,13 @@ async function check(
   directories.push(directory);
   const hash = 'a'.repeat(64);
   const file = join(directory, hash + '.json');
+  const runId = randomUUID();
+  const stepId = randomUUID();
   await writeFile(
     file,
     JSON.stringify({
-      runId: randomUUID(),
-      stepId: randomUUID(),
+      runId,
+      stepId,
       claim: {
         claimId: hash,
         manifestHash: 'b'.repeat(64),
@@ -51,6 +58,12 @@ async function check(
     knownCost: '0.0011657',
     ...reservationOverride,
   };
+  const reservationChain = {
+    select: vi.fn(() => reservationChain),
+    eq: vi.fn(() => reservationChain),
+    maybeSingle: async () => ({ data: reservation, error: null }),
+  };
+  ledgerAdmin.from.mockReturnValue(reservationChain);
   const context = {
     userId: randomUUID(),
     db: {
@@ -59,8 +72,11 @@ async function check(
           select: () => chain,
           eq: () => chain,
           maybeSingle: async () => ({
-            data: table === 'ai_steps' ? step : reservation,
-            error: null,
+            data: table === 'ai_steps' ? step : null,
+            error:
+              table === 'ai_steps'
+                ? null
+                : { message: 'permission denied for table usage_reservations' },
           }),
         };
         return chain;
@@ -68,7 +84,16 @@ async function check(
     },
   } as unknown as AuthContext;
   await reconcileClaims(directory, context);
-  return JSON.parse(await readFile(file, 'utf8')).claim.status;
+  const status = JSON.parse(await readFile(file, 'utf8')).claim.status;
+  if (ledgerAdmin.from.mock.calls.length) {
+    expect(ledgerAdmin.from).toHaveBeenCalledWith('usage_reservations');
+    expect(reservationChain.eq.mock.calls).toEqual([
+      ['user_id', context.userId],
+      ['step_id', stepId],
+      ['run_id', runId],
+    ]);
+  }
+  return status;
 }
 it.each(['completed', 'failed', 'cancelled', 'interrupted'])(
   'reconciles a %s request only after its actual charge and reservation agree',
