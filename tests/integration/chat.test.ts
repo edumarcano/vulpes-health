@@ -731,6 +731,8 @@ describe('synthetic HTTP → PostgreSQL → tool → continuation → SSE', () =
         },
       };
       const dependencies = syntheticChatDependencies(primary);
+      if (dependencies.price.status !== 'verified')
+        throw new Error('Expected the verified synthetic handoff price');
       dependencies.flash = {
         adapter: new VertexGenerationAdapter(
           'intermediate',

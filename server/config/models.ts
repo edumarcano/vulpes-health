@@ -169,6 +169,17 @@ const evaluationPrice = {
   id: 'openrouter-evaluation-20261117-conservative',
   checkedAt: '2026-11-17T19:22:20Z',
 } as const;
+// Owner-approved test parameters only; these do not confer live availability.
+// The Ember reservation is an accepted allowance, not a verified price ceiling.
+export const evaluationPricingExceptionLimits = Object.freeze({
+  candidateIds: ['ember-low', 'ember-medium'] as const,
+  modelId: 'meta/muse-ember',
+  providerRoute: 'google-vertex/global',
+  inputBoundTokens: 32000,
+  outputBoundTokens: 3072,
+  reservationUSD: '0.0192192',
+  routingPriceCaps: Object.freeze({ prompt: '0.20', completion: '1.00' }),
+});
 function freezeEvaluationCatalog<T>(value: T): T {
   if (value && typeof value === 'object') {
     for (const child of Object.values(value)) freezeEvaluationCatalog(child);
@@ -180,8 +191,8 @@ export const evaluationCandidates = freezeEvaluationCatalog(
   structuredClone({
     'luna-low': {
       ...models.everyday,
-      maxInputTokens: 20000,
-      price: { ...evaluationPrice, inputBoundTokens: 20000 },
+      maxInputTokens: 32000,
+      price: { ...evaluationPrice, inputBoundTokens: 32000 },
       enabledByDefault: false,
       evaluationOnly: true,
       evaluationProviders: ['azure'],
@@ -197,14 +208,14 @@ export const evaluationCandidates = freezeEvaluationCatalog(
     'haiku-low': {
       ...models.everyday,
       modelId: 'anthropic/claude-haiku-5.5',
-      maxInputTokens: 20000,
+      maxInputTokens: 32000,
       enabledByDefault: false,
       evaluationOnly: true,
       evaluationProviders: ['google-vertex/global', 'amazon-bedrock'],
       price: {
         ...evaluationPrice,
         id: 'openrouter-haiku-5.5-20261117-conservative',
-        inputBoundTokens: 20000,
+        inputBoundTokens: 32000,
         sourceURL:
           'https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endpoints',
       },
@@ -212,6 +223,7 @@ export const evaluationCandidates = freezeEvaluationCatalog(
     'haiku-medium': {
       ...models.everyday,
       modelId: 'anthropic/claude-haiku-5.5',
+      maxInputTokens: 32000,
       reasoning: { effort: 'medium' },
       enabledByDefault: false,
       evaluationOnly: true,
@@ -219,6 +231,7 @@ export const evaluationCandidates = freezeEvaluationCatalog(
       price: {
         ...evaluationPrice,
         id: 'openrouter-haiku-5.5-20261117-conservative',
+        inputBoundTokens: 32000,
         sourceURL:
           'https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endpoints',
       },
@@ -226,6 +239,7 @@ export const evaluationCandidates = freezeEvaluationCatalog(
     'ember-low': {
       ...models.everyday,
       modelId: 'meta/muse-ember',
+      maxInputTokens: 32000,
       reasoning: { effort: 'low' },
       enabledByDefault: false,
       evaluationOnly: true,
@@ -237,6 +251,7 @@ export const evaluationCandidates = freezeEvaluationCatalog(
     'ember-medium': {
       ...models.everyday,
       modelId: 'meta/muse-ember',
+      maxInputTokens: 32000,
       reasoning: { effort: 'medium' },
       enabledByDefault: false,
       evaluationOnly: true,

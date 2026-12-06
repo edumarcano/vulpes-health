@@ -8,6 +8,11 @@ import { PreviewCsvWireSchema as PreviewCsvSchema } from '../shared/imports.js';
 import { verifySession, type AuthContext } from '../server/auth/session.js';
 import { administrativeClient } from '../server/db/administrative.js';
 import { readEncryptionKeys } from '../server/security/encryption.js';
+import {
+  EvaluationReservationAllowanceSchema,
+  stepPriceFingerprint,
+  type EvaluationReservationAllowance,
+} from '../server/ai/ledger/pricing.js';
 import { previewCsv, commitImport } from '../server/services/imports.js';
 import {
   verificationFixtures,
@@ -63,10 +68,16 @@ export async function prepareSyntheticBatch(
   ceiling: string,
   fixture: VerificationFixture = 'scale',
   preparation?: SyntheticBatchPreparation,
+  reservationAllowance?: EvaluationReservationAllowance,
 ): Promise<{ context: AuthContext; fixtureHash: string }> {
   UUIDSchema.parse(batchId);
   if (!new Decimal(ceiling).isPositive())
     throw new Error('invalid_spend_limit');
+  const allowance = reservationAllowance
+    ? EvaluationReservationAllowanceSchema.parse(reservationAllowance)
+    : null;
+  if (allowance && Date.now() >= Date.parse(allowance.expiresAt))
+    throw new Error('evaluation_allowance_expired');
   if (preparation && !isV020VerificationFixtureHash(preparation.fixtureHash))
     throw new Error('verification_fixture_invalid');
   const local = localStatus();
@@ -126,6 +137,9 @@ export async function prepareSyntheticBatch(
     if (
       row.period_start !== period ||
       row.fixture_hash !== fixtureHash ||
+      (row.pricing_allowance
+        ? stepPriceFingerprint(row.pricing_allowance)
+        : null) !== (allowance ? stepPriceFingerprint(allowance) : null) ||
       !new Decimal(row.ceiling_text).equals(ceiling)
     )
       throw new Error('verification_allocation_mismatch');
@@ -210,6 +224,7 @@ export async function prepareSyntheticBatch(
         ceiling_usd: ceiling,
         data_revision: revision,
         fixture_hash: fixtureHash,
+        ...(allowance ? { pricing_allowance: allowance } : {}),
       });
       registered = true;
     } catch (error) {

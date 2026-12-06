@@ -7,8 +7,9 @@ import {
   ISOInstantSchema,
 } from '../shared/primitives.js';
 import {
-  reserveMaximum,
   VerifiedPriceSchema,
+  EvaluationReservationAllowanceSchema,
+  stepReservation,
 } from '../server/ai/ledger/pricing.js';
 
 const Money = Decimal.clone({ precision: 128, rounding: Decimal.ROUND_UP });
@@ -35,14 +36,33 @@ export const EvaluationCandidateBindingSchema = z
     apiFamily: z.literal('responses'),
     modelId: Identifier,
     effort: z.enum(['low', 'medium', 'high']),
-    maxInputTokens: z.literal(12000),
+    maxInputTokens: z.union([
+      z.literal(12000),
+      z.literal(20000),
+      z.literal(32000),
+    ]),
     maxOutputTokens: z.literal(3072),
     price: VerifiedPriceSchema.nullable(),
+    reservationAllowance: EvaluationReservationAllowanceSchema.optional(),
     configurationSHA256: HashSchema,
     capabilitySHA256: HashSchema,
     privacySHA256: HashSchema,
   })
   .superRefine((candidate, context) => {
+    const allowance = candidate.reservationAllowance;
+    if (
+      allowance &&
+      (candidate.price !== null ||
+        !['ember-low', 'ember-medium'].includes(candidate.candidateId) ||
+        candidate.modelId !== allowance.modelId ||
+        candidate.effort !== allowance.effort ||
+        candidate.maxInputTokens !== allowance.inputBoundTokens ||
+        candidate.maxOutputTokens !== allowance.outputBoundTokens)
+    )
+      context.addIssue({
+        code: 'custom',
+        message: 'evaluation_allowance_mismatch',
+      });
     if (
       candidate.price &&
       (candidate.price.inputBoundTokens < candidate.maxInputTokens ||
@@ -369,8 +389,10 @@ export function buildV020EvaluationPlan(input: {
       if (!slot) throw new Error('unknown_matrix_slot');
       const requestMaximumUSD = isControl
         ? '0'
-        : slot.binding?.price
-          ? reserveMaximum(slot.binding.price)
+        : slot.binding?.price || slot.binding?.reservationAllowance
+          ? stepReservation(
+              slot.binding.price ?? slot.binding.reservationAllowance,
+            )
           : null;
       for (const [stage, values] of stages)
         for (const repetition of values)
@@ -534,7 +556,7 @@ export function createV020BatchManifest(
       (slot) => slot.slotId === attempt.slotId,
     )?.binding;
     if (
-      !candidate?.price ||
+      (!candidate?.price && !candidate?.reservationAllowance) ||
       !attempt.requestMaximumUSD ||
       attempt.taskMaximumUSD === null
     )

@@ -31,6 +31,7 @@ import {
   createEvaluationBinding,
   assessEvaluationBinding,
   type EvaluationBinding,
+  evaluationAccountingPrice,
 } from '../server/config/evaluation-binding.js';
 import {
   evaluationCandidates,
@@ -45,7 +46,7 @@ import {
   toolProjectionVersion,
   readToolDefinitions,
 } from '../server/ai/tools.js';
-import { reserveMaximum } from '../server/ai/ledger/pricing.js';
+import { stepReservation } from '../server/ai/ledger/pricing.js';
 import { readV020Rejection } from './evaluation-v020-rejection.js';
 
 const legacySlotCandidates = {
@@ -62,7 +63,14 @@ const fiveSlotCandidates = {
 } as const;
 const fixturesRoot = join(projectRoot, 'docs/spec/v0.2.0/fixtures');
 type Evidence = Partial<
-  Record<EvaluationCandidateId, { capabilities?: unknown; privacy?: unknown }>
+  Record<
+    EvaluationCandidateId,
+    {
+      capabilities?: unknown;
+      privacy?: unknown;
+      reservationAllowance?: unknown;
+    }
+  >
 >;
 type StoredClaim = { claim: V020RequestClaim; runId: string; stepId: string };
 
@@ -195,9 +203,12 @@ export async function makeV020Plan(
       apiFamily: 'responses' as const,
       modelId: b.config.modelId,
       effort: b.config.reasoning.effort,
-      maxInputTokens: 12000 as const,
+      maxInputTokens: b.config.maxInputTokens,
       maxOutputTokens: 3072 as const,
       price: b.config.price.status === 'verified' ? b.config.price : null,
+      ...(b.reservationAllowance
+        ? { reservationAllowance: b.reservationAllowance }
+        : {}),
       configurationSHA256: b.configurationHash,
       capabilitySHA256: evaluationCanonicalHash(b.capabilities),
       privacySHA256: evaluationCanonicalHash(b.privacy),
@@ -237,7 +248,9 @@ export async function makeV020Plan(
       privacySHA256: evaluationCanonicalHash(
         Object.values(bindings).map((b) => b.privacy),
       ),
-      priceSHA256: evaluationCanonicalHash(candidates.map((c) => c.price)),
+      priceSHA256: evaluationCanonicalHash(
+        candidates.map((c) => c.reservationAllowance ?? c.price),
+      ),
       evidenceSHA256: evaluationCanonicalHash(evidence),
     },
   });
@@ -522,12 +535,17 @@ async function evaluateAttempt(input: {
       stableAttempt(plan.batchId, groupKey(attempt) + ':allocation'));
   const ceiling =
     allocation?.ceilingUSD ??
-    new Decimal(reserveMaximum(binding.config.price)).mul(4).toFixed();
+    new Decimal(stepReservation(evaluationAccountingPrice(binding)))
+      .mul(4)
+      .toFixed();
   const prepared = await prepareV020Fixture({
     batchId: allocationId,
     ceiling,
     caseId: attempt.caseId,
     variantId: attempt.variantId,
+    ...(binding.reservationAllowance
+      ? { reservationAllowance: binding.reservationAllowance }
+      : {}),
   });
   const conversationId = stableAttempt(
     plan.batchId,
@@ -589,9 +607,10 @@ async function evaluateAttempt(input: {
   const agent = new VulpesAgent(prepared.context, {
     adapter: new OpenRouterResponsesAdapter(binding),
     transport,
-    price: binding.config
-      .price as import('../server/ai/ledger/pricing.js').VerifiedPrice,
-    maxRunCostUSD: new Decimal(reserveMaximum(binding.config.price))
+    price: evaluationAccountingPrice(binding),
+    maxRunCostUSD: new Decimal(
+      stepReservation(evaluationAccountingPrice(binding)),
+    )
       .mul(4)
       .toFixed(),
     evaluationBinding: binding,
@@ -734,7 +753,7 @@ async function evaluateAttempt(input: {
         step.model !== binding.config.modelId ||
         step.requestedEffort !== binding.config.reasoning.effort ||
         evaluationCanonicalHash(step.priceSnapshot) !==
-          evaluationCanonicalHash(binding.config.price)
+          evaluationCanonicalHash(evaluationAccountingPrice(binding))
       )
         evidenceFailures.push('ledger_candidate_mismatch');
       const captured = await inspection.evidence({

@@ -9,7 +9,7 @@ import {
   assessEvaluationBinding,
   type EvaluationBinding,
 } from '../../config/evaluation-binding.js';
-import { priceFingerprint } from '../live-preflight.js';
+import { stepPriceFingerprint } from '../ledger/pricing.js';
 import type { StepInput } from '../ledger/execution.js';
 import { everydayCapabilityEvidence } from '../../config/everyday-verification.js';
 import {
@@ -44,7 +44,7 @@ export function assertVerificationRequest(
     request.model !== binding.config.modelId ||
     request.requestedEffort !== binding.config.reasoning.effort ||
     request.adapterVersion !== binding.adapterVersion ||
-    priceFingerprint(request.price) !== binding.priceHash
+    stepPriceFingerprint(request.price) !== binding.priceHash
   )
     throw new Error('evaluation_dispatch_mismatch');
   assertEvaluationBody(binding, request.body);
@@ -113,6 +113,15 @@ export async function issueVerificationTransport(
   if (allocation.error || !allocation.data)
     throw new Error('verification_allocation_unavailable');
   const row = allocation.data;
+  if (
+    (row.pricing_allowance
+      ? stepPriceFingerprint(row.pricing_allowance)
+      : null) !==
+    (binding?.reservationAllowance
+      ? stepPriceFingerprint(binding.reservationAllowance)
+      : null)
+  )
+    throw new Error('verification_allowance_mismatch');
   const [profile, bucket, user] = await Promise.all([
     context.db
       .from('profiles')

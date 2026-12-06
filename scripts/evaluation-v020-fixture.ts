@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import type { EvaluationReservationAllowance } from '../server/ai/ledger/pricing.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Temporal } from '@js-temporal/polyfill';
 import { Decimal } from 'decimal.js';
@@ -479,6 +480,7 @@ export async function prepareV020Fixture(input: {
   ceiling: string;
   caseId: string;
   variantId: string;
+  reservationAllowance?: EvaluationReservationAllowance;
 }) {
   UUIDSchema.parse(input.batchId);
   const recipe = await materializeV020Recipe(input.caseId, input.variantId);
@@ -691,6 +693,7 @@ export async function prepareV020Fixture(input: {
       },
       verify,
     },
+    input.reservationAllowance,
   );
   return {
     ...prepared,

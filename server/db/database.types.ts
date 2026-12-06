@@ -393,14 +393,14 @@ isOneToOne: false
                   ]
                 },"live_verification_allocations": {
                   Row: {
-                    "account_bucket_id": string,"ceiling_usd": number,"created_at": string,"data_revision": number,"fixture_hash": string,"id": string,"period_start": string,"user_id": string
+                    "account_bucket_id": string,"ceiling_usd": number,"created_at": string,"data_revision": number,"fixture_hash": string,"id": string,"period_start": string,"pricing_allowance": Json | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_bucket_id": string,"ceiling_usd": number,"created_at"?: string,"data_revision": number,"fixture_hash": string,"id": string,"period_start": string,"user_id": string
+                    "account_bucket_id": string,"ceiling_usd": number,"created_at"?: string,"data_revision": number,"fixture_hash": string,"id": string,"period_start": string,"pricing_allowance"?: Json | null,"user_id": string
                   }
                   Update: {
-                    "account_bucket_id"?: string,"ceiling_usd"?: number,"created_at"?: string,"data_revision"?: number,"fixture_hash"?: string,"id"?: string,"period_start"?: string,"user_id"?: string
+                    "account_bucket_id"?: string,"ceiling_usd"?: number,"created_at"?: string,"data_revision"?: number,"fixture_hash"?: string,"id"?: string,"period_start"?: string,"pricing_allowance"?: Json | null,"user_id"?: string
                   }
                   Relationships: [
                     {

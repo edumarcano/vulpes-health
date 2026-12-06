@@ -1,5 +1,13 @@
 # Implementation decisions
 
+## Five-configuration comparison and evaluation pricing allowance (2026-12-06)
+
+The owner approved fresh initial comparisons of Luna low, Haiku low/medium and Ember low/medium with a common 32,000 input bound and 3,072 output tokens. Production and the unselected Luna medium declaration retain their existing bounds. Actual suite-v4 captures needed up to 25,446 bytes with the full tool catalog restored; the common evaluation bound reduces the observed premature tool-removal confound without asserting that every future conversation fits. The four-request, six-tool and 210-second limits remain unchanged. Earlier results, failed batches and financial reservations remain immutable.
+
+Ember's Google Vertex route publishes input, output and cache-read prices but no cache-write rate. The owner explicitly accepted this uncertainty for the comparison after a successful single-request billing diagnostic. Keep Ember's catalog price unverified. A separate, expiring evaluation allowance binds the approval hash, exact model/effort/route and token bounds to the existing service-owned synthetic verification allocation. Its $0.0192192 reservation is an accepted accounting allowance, not a guaranteed request maximum or an invented cache-write rate. Only reported charges can settle these steps; missing costs retain their holds, and observed charges above the allowance stop further sends. Ordinary accounts and production retain verified-price requirements.
+
+The comparison shares the existing $2.40 ceiling, $3 key cap and $6 application cap. The standalone diagnostic's $0.0000285 charge counts once alongside database-backed spending, leaving $2.348981925 before the new batches. Whole-phase admission, per-turn answer/accounting review and stop rules remain required. Owner model selection, selected-configuration verification and production activation are separate gates. See [full comparison preparation](evidence/v0.2.0/m5-full-comparison.md).
+
 ## Requested annotations and grounded Ask guidance (2026-12-06)
 
 The suite-v4 comparison left both initial batches blocked and neither configuration qualified. Keep their failures immutable; see [comparison results](evidence/v0.2.0/m5-comparison-v4.md). Owned event results retained annotations, but their provider projection omitted them. `latest_event` now accepts optional `include_annotations`; only an explicit request forwards the existing bounded annotation fields as `untrustedAnnotations`. The default provider output is unchanged. Core analysis requests, ownership, event evidence, private-payload invalidation and proposal authority use their existing paths. No new tool or service is introduced.

@@ -37,9 +37,11 @@ import {
 import { ChatPartSchema } from '../../../shared/chat.js';
 import { GoalGroupProposalToolResultSchema } from '../../../shared/goal-groups.js';
 import {
-  priceUsage,
   reserveMaximum,
-  VerifiedPriceSchema,
+  stepPriceUsage,
+  stepReservation,
+  StepPriceSchema,
+  type StepPrice,
   type VerifiedPrice,
 } from './pricing.js';
 import { isVertexEndpoint } from '../../config/vertex-endpoint.js';
@@ -82,7 +84,7 @@ export interface StepInput {
   provider?: 'openrouter' | 'vertex_ai';
   model?: string;
   toolName?: string;
-  price?: VerifiedPrice;
+  price?: StepPrice;
   adapterVersion: string;
   requestedEffort?: string;
   effectiveEffort?: string;
@@ -97,7 +99,7 @@ export interface PreparedStep {
   readonly lease: RunLease;
   readonly body: Buffer;
   readonly bodyHash: string;
-  readonly price: VerifiedPrice | null;
+  readonly price: StepPrice | null;
   readonly type: StepInput['type'];
   readonly payloadExpiresAt: string;
 }
@@ -123,7 +125,10 @@ export class ExecutionService {
   private readonly db = administrativeClient();
   constructor(
     private readonly context: AuthContext,
-    private readonly policy: { maxRunCostUSD: string } = executionPolicy,
+    private readonly policy: {
+      maxRunCostUSD: string;
+      reportedCostsOnly?: boolean;
+    } = executionPolicy,
     private readonly signal?: AbortSignal,
   ) {}
   async vertexConsentVersion(runId?: string): Promise<string> {
@@ -320,7 +325,12 @@ export class ExecutionService {
     const body = Buffer.from(input.body);
     const id = randomUUID();
     const price =
-      input.type === 'tool' ? null : VerifiedPriceSchema.parse(input.price);
+      input.type === 'tool' ? null : StepPriceSchema.parse(input.price);
+    if (
+      price?.status === 'evaluation_allowance' &&
+      (input.type !== 'generation' || Date.now() >= Date.parse(price.expiresAt))
+    )
+      throw new Error('evaluation_allowance_expired_or_invalid');
     if (price && body.byteLength > price.inputBoundTokens)
       throw new HttpFailure(
         413,
@@ -337,7 +347,7 @@ export class ExecutionService {
       requestedEffort: input.requestedEffort ?? null,
       effectiveEffort: input.effectiveEffort ?? null,
       price,
-      reservationUSD: price ? reserveMaximum(price) : '0',
+      reservationUSD: price ? stepReservation(price) : '0',
       metadata,
     };
     const purpose = input.type === 'tool' ? 'tool_input' : 'ai_request';
@@ -618,9 +628,11 @@ export class ExecutionService {
     const charge =
       notSent || step.type === 'tool'
         ? { source: 'not_sent', costUSD: '0' }
-        : checked && step.price
-          ? priceUsage(step.price, checked)
-          : { source: 'pending', costUSD: null };
+        : this.policy.reportedCostsOnly && checked?.reportedCostUSD == null
+          ? { source: 'pending', costUSD: null }
+          : checked && step.price
+            ? stepPriceUsage(step.price, checked)
+            : { source: 'pending', costUSD: null };
     const result = RunSummarySchema.parse(
       await this.rpc('settle_step_v1', {
         p_owner: this.context.userId,

@@ -21,6 +21,12 @@ import {
 } from '../../server/ai/ledger/dispatcher.js';
 import { readPayload } from '../../server/security/private-payloads.js';
 import { syntheticPrice } from '../fixtures/executions.js';
+import { normalizeUsage } from '../../server/ai/contracts.js';
+import {
+  createEvaluationBinding,
+  evaluationAccountingPrice,
+} from '../../server/config/evaluation-binding.js';
+import { executeToolStep } from '../../server/ai/tool-execution.js';
 
 const store = vi.hoisted(() => ({
   calls: [] as { name: string; args: Record<string, unknown> }[],
@@ -31,6 +37,7 @@ const store = vi.hoisted(() => ({
   parts: [] as { type: string; text?: string }[],
   fail: '',
   cleanup: 'ok' as 'ok' | 'fail' | 'hang',
+  settlementSummary: null as RunSummary | null,
 }));
 vi.mock('../../server/db/administrative.js', () => ({
   administrativeClient: () => ({
@@ -69,6 +76,7 @@ vi.mock('../../server/db/administrative.js', () => ({
       )
         data = {
           ...summary,
+          ...(name === 'settle_step_v1' ? store.settlementSummary : {}),
           ...(name === 'finish_run_v1' ? { state: args.p_status } : {}),
         };
       return { data, error: null };
@@ -104,6 +112,11 @@ vi.mock('../../server/ai/context.js', () => ({
     manifest: { included: [], excluded: [] },
     selected: [],
     dataRevision: 1,
+  }),
+}));
+vi.mock('../../server/ai/tool-execution.js', () => ({
+  executeToolStep: vi.fn(async () => {
+    throw new Error('unexpected_tool_side_effect');
   }),
 }));
 const owner = '11111111-1111-4111-8111-111111111111';
@@ -175,6 +188,8 @@ beforeEach(() => {
   store.fail = '';
   store.runState = 'running';
   store.cleanup = 'ok';
+  store.settlementSummary = null;
+  vi.mocked(executeToolStep).mockClear();
   vi.stubEnv('VULPES_TRACE_ENCRYPTION_KEY_ID', 'synthetic');
   vi.stubEnv(
     'VULPES_TRACE_ENCRYPTION_KEY_B64',
@@ -550,6 +565,250 @@ it('settles committed usage when the adapter rejects the answer after reporting 
     p_status: 'failed',
     p_evidence: { source: 'reported', costUSD: '0.0003504' },
   });
+});
+
+it.each([undefined, false, true])(
+  'keeps complete usage evidence while reportedCostsOnly=%s controls estimation',
+  async (reportedCostsOnly) => {
+    const ledger = new ExecutionService(context, {
+      maxRunCostUSD: '1',
+      ...(reportedCostsOnly === undefined ? {} : { reportedCostsOnly }),
+    });
+    const step = await ledger.prepare(lease, {
+      type: 'generation',
+      body: Buffer.from('{}'),
+      price,
+      adapterVersion: 'synthetic',
+      metadata: {
+        endpoint: 'https://openrouter.ai/api/v1/responses',
+        headers: {},
+        redactedHeaders: [],
+      },
+    });
+    const usage = normalizeUsage({
+      inputTokens: 20,
+      outputTokens: 10,
+      reasoningTokens: 4,
+      reasoningIsOutputSubset: true,
+      cacheReadTokens: 5,
+      cacheReadIsInputSubset: true,
+      cacheWriteTokens: 0,
+      rawUsage: { synthetic: true },
+    });
+    await ledger.settle(step, usage, 'completed');
+    expect(settlements()).toHaveLength(1);
+    const evidence = settlements()[0]!.p_evidence as {
+      usagePayload: Envelope;
+      source: string;
+      costUSD: string | null;
+    };
+    expect(evidence).toMatchObject(
+      reportedCostsOnly
+        ? { source: 'pending', costUSD: null }
+        : { source: 'estimated', costUSD: '0.003' },
+    );
+    expect(
+      JSON.parse(
+        decryptBytes(evidence.usagePayload, readEncryptionKeys()).toString(),
+      ),
+    ).toEqual(usage);
+  },
+);
+
+it.each([
+  {
+    candidateId: 'luna-low',
+    reason: 'missing_reported_cost',
+    cost: undefined,
+    costStatus: 'reported',
+    reserved: '0',
+  },
+  {
+    candidateId: 'ember-low',
+    reason: 'missing_reported_cost',
+    cost: undefined,
+    costStatus: 'reported',
+    reserved: '0',
+  },
+  {
+    candidateId: 'luna-low',
+    reason: 'pending_summary',
+    cost: '0.001',
+    costStatus: 'pending',
+    reserved: '0',
+  },
+  {
+    candidateId: 'luna-low',
+    reason: 'estimated_summary',
+    cost: '0.001',
+    costStatus: 'estimated',
+    reserved: '0',
+  },
+  {
+    candidateId: 'luna-low',
+    reason: 'retained_hold',
+    cost: '0.001',
+    costStatus: 'reported',
+    reserved: '0.0192192',
+  },
+  {
+    candidateId: 'ember-low',
+    reason: 'allowance_exceeded',
+    cost: '0.02',
+    costStatus: 'reported',
+    reserved: '0',
+  },
+  {
+    candidateId: 'luna-low',
+    reason: 'verified_reservation_exceeded',
+    cost: '0.02',
+    costStatus: 'reported',
+    reserved: '0',
+  },
+] as const)(
+  'stops $candidateId after one actual dispatch without tools for $reason',
+  async ({ candidateId, cost, costStatus, reserved }) => {
+    store.settlementSummary = {
+      ...summary,
+      costStatus,
+      costUSD: costStatus === 'pending' ? null : (cost ?? '0'),
+      reservationUSD: reserved,
+    };
+    const binding = createEvaluationBinding(
+      candidateId,
+      candidateId === 'ember-low'
+        ? {
+            reservationAllowance: {
+              status: 'evaluation_allowance',
+              id: 'synthetic-ember-allowance',
+              currency: 'USD',
+              checkedAt: '2026-12-01T00:00:00Z',
+              sourceURL: 'https://example.com/synthetic-pricing',
+              ownerApprovalSHA256: 'a'.repeat(64),
+              expiresAt: '2099-01-01T00:00:00Z',
+              modelId: 'meta/muse-ember',
+              effort: 'low',
+              providerRoute: 'google-vertex/global',
+              inputBoundTokens: 32000,
+              outputBoundTokens: 3072,
+              inputBoundVerified: true,
+              outputLimitVerified: true,
+              reservationUSD: '0.0192192',
+              reason: 'unpublished_cache_write',
+            },
+          }
+        : {},
+    );
+    const send = vi.fn(async function* () {
+      yield frame({
+        type: 'response.completed',
+        response: {
+          status: 'completed',
+          output: [
+            {
+              type: 'function_call',
+              id: 'synthetic-item',
+              call_id: 'synthetic-call',
+              name: 'list_metrics',
+              arguments: '{}',
+            },
+          ],
+          usage: {
+            ...(cost === undefined ? {} : { cost }),
+            input_tokens: 20,
+            output_tokens: 10,
+            input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 },
+            output_tokens_details: { reasoning_tokens: 0 },
+          },
+        },
+      });
+    });
+    const agent = new VulpesAgent(context, {
+      adapter: new OpenRouterResponsesAdapter(binding),
+      evaluationBinding: binding,
+      transport: { mode: 'mock', send },
+      price: evaluationAccountingPrice(binding),
+      maxRunCostUSD: '1',
+    });
+    const emitted = [];
+    for await (const event of agent.run(
+      input,
+      lease,
+      summary,
+      null,
+      new AbortController().signal,
+    ))
+      emitted.push(event);
+    expect(send).toHaveBeenCalledOnce();
+    expect(executeToolStep).not.toHaveBeenCalled();
+    expect(
+      store.calls.filter((call) => call.name === 'prepare_step_v1'),
+    ).toHaveLength(1);
+    expect(settlements()).toHaveLength(1);
+    expect(settlements()[0]).toMatchObject({
+      p_evidence:
+        cost === undefined
+          ? { source: 'pending', costUSD: null }
+          : { source: 'reported', costUSD: cost },
+    });
+    expect(emitted.at(-1)).toMatchObject({ type: 'run.failed' });
+    expect(emitted.some((event) => event.type === 'tool.result')).toBe(false);
+  },
+);
+
+it('accepts an evaluation reported zero total with no retained hold', async () => {
+  const binding = createEvaluationBinding('luna-low');
+  store.settlementSummary = {
+    ...summary,
+    costStatus: 'reported',
+    costUSD: '0',
+    reservationUSD: '0',
+  };
+  const agent = new VulpesAgent(context, {
+    adapter: new OpenRouterResponsesAdapter(binding),
+    evaluationBinding: binding,
+    transport: transport([
+      frame({
+        type: 'response.completed',
+        response: {
+          status: 'completed',
+          output: [
+            {
+              type: 'message',
+              role: 'assistant',
+              content: [
+                { type: 'output_text', text: 'Synthetic free response.' },
+              ],
+            },
+          ],
+          usage: { input_tokens: 20, output_tokens: 10, cost: '0' },
+        },
+      }),
+    ]),
+    price: evaluationAccountingPrice(binding),
+    maxRunCostUSD: '1',
+  });
+  vi.spyOn(agent.ledger, 'usageTotals').mockResolvedValue({
+    inputTokens: 20,
+    outputTokens: 10,
+    reasoningTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+  });
+  const emitted = [];
+  for await (const event of agent.run(
+    input,
+    lease,
+    summary,
+    null,
+    new AbortController().signal,
+  ))
+    emitted.push(event);
+  expect(settlements()).toHaveLength(1);
+  expect(settlements()[0]).toMatchObject({
+    p_evidence: { source: 'reported', costUSD: '0' },
+  });
+  expect(emitted.at(-1)).toMatchObject({ type: 'run.completed' });
 });
 
 it('does not call or wait for hung cleanup during authorization', async () => {

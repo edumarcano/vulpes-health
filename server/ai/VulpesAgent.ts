@@ -5,6 +5,7 @@ import {
 } from './routing.js';
 import { randomUUID } from 'node:crypto';
 import { Temporal } from '@js-temporal/polyfill';
+import { Decimal } from 'decimal.js';
 import { z } from 'zod';
 import type { ChatSendRequest } from '../../shared/api.js';
 import type { ChatPart } from '../../shared/chat.js';
@@ -16,7 +17,7 @@ import {
   assertEvaluationBinding,
   type EvaluationBinding,
 } from '../config/evaluation-binding.js';
-import { priceFingerprint } from './live-preflight.js';
+import { stepPriceFingerprint, stepReservation } from './ledger/pricing.js';
 import { assertEvaluationTransport } from './providers/openrouter-verification.js';
 import { ConversationService } from '../services/conversations.js';
 import { HttpFailure } from '../http/failure.js';
@@ -31,7 +32,7 @@ import {
   streamBatches,
   type RequestTransport,
 } from './ledger/dispatcher.js';
-import type { VerifiedPrice } from './ledger/pricing.js';
+import type { StepPrice, VerifiedPrice } from './ledger/pricing.js';
 import {
   GenerationEventSchema,
   GenerationRequestSchema,
@@ -55,7 +56,7 @@ import { evidenceIsCurrent } from '../services/evidence-freshness.js';
 export interface AgentDependencies {
   adapter: GenerationAdapter;
   transport: RequestTransport;
-  price: VerifiedPrice;
+  price: StepPrice;
   maxRunCostUSD: string;
   verificationRole?: 'intermediate' | 'advanced';
   evaluationBinding?: EvaluationBinding;
@@ -93,7 +94,7 @@ export class VulpesAgent {
         dependencies.verificationRole ||
         dependencies.adapter.family !== binding.config.apiFamily ||
         adapterBinding?.bindingHash !== binding.bindingHash ||
-        priceFingerprint(dependencies.price) !== binding.priceHash
+        stepPriceFingerprint(dependencies.price) !== binding.priceHash
       )
         throw new Error('evaluation_dependency_mismatch');
       assertEvaluationTransport(dependencies.transport, binding);
@@ -104,10 +105,13 @@ export class VulpesAgent {
     ) {
       throw new Error('evaluation_binding_required');
     }
+    if (dependencies?.price.status === 'evaluation_allowance' && !binding)
+      throw new Error('evaluation_binding_required');
     if (binding && dependencies)
       this.dependencies = Object.freeze({ ...dependencies });
     this.ledger = new ExecutionService(context, {
       maxRunCostUSD: dependencies?.maxRunCostUSD ?? '0',
+      reportedCostsOnly: Boolean(binding),
     });
   }
   async admit(input: ChatSendRequest) {
@@ -490,9 +494,10 @@ export class VulpesAgent {
           }
           if (!active || !completion)
             throw new Error('provider_stream_truncated');
+          const completedStep = active as PreparedStep;
           // Settlement does not imply success or release unknown spend.
-          await this.ledger.settle(
-            active,
+          const settled = await this.ledger.settle(
+            completedStep,
             usage,
             completion.finishReason === 'length' ? 'failed' : 'completed',
             0,
@@ -507,6 +512,22 @@ export class VulpesAgent {
           );
           activeUsage = null;
           const candidate = dependencies.evaluationBinding;
+          if (
+            candidate &&
+            (usage?.reportedCostUSD == null ||
+              settled.costStatus !== 'reported' ||
+              settled.costUSD === null ||
+              new Decimal(settled.reservationUSD).gt(0) ||
+              (completedStep.price &&
+                new Decimal(usage.reportedCostUSD).gt(
+                  stepReservation(completedStep.price),
+                )))
+          ) {
+            // Keep the completed generation's evidence and hold; do not settle
+            // again or permit tool effects/another paid dispatch after uncertainty.
+            active = null;
+            throw new Error('evaluation_reported_cost_required');
+          }
           if (
             candidate &&
             ((completion.metadata?.effectiveModel != null &&
